@@ -5,7 +5,7 @@
 // tracks.
 
 import { useOpenTask, useT } from "@kaneo/plugin-sdk/web";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { CardState } from "../../tree/goal-tree.js";
 import {
   type Agent,
@@ -41,11 +41,13 @@ type Props = {
   crew: Crew;
   groups: readonly Group[];
   whereOf: (taskId: string) => Where | undefined;
-  // The goal an agent row is pointed at, lit on the tracks; null when none is.
-  onLight: (goalId: string | null) => void;
+  // The reader points at an agent's row, or stops: the page outlines the
+  // goal of the card it holds.
+  onPoint: (agent: string) => void;
+  onUnpoint: (agent: string) => void;
 };
 
-export function AgentsStrip({ crew, groups, whereOf, onLight }: Props) {
+export function AgentsStrip({ crew, groups, whereOf, onPoint, onUnpoint }: Props) {
   const t = useT();
   const now = useClock();
   const live = crew.agents;
@@ -88,7 +90,8 @@ export function AgentsStrip({ crew, groups, whereOf, onLight }: Props) {
                       agent={agent}
                       now={now}
                       where={agent.card ? whereOf(agent.card.taskId) : undefined}
-                      onLight={onLight}
+                      onPoint={onPoint}
+                      onUnpoint={onUnpoint}
                     />
                   </li>
                 ))}
@@ -121,18 +124,28 @@ type RowProps = {
   agent: Agent;
   now: number;
   where: Where | undefined;
-  onLight: (goalId: string | null) => void;
+  onPoint: (agent: string) => void;
+  onUnpoint: (agent: string) => void;
 };
 
-function AgentRow({ agent, now, where, onLight }: RowProps) {
+function AgentRow({ agent, now, where, onPoint, onUnpoint }: RowProps) {
   const t = useT();
   const openTask = useOpenTask();
+  // A row that goes while pointed at (the agent left, or the strip was turned
+  // off) has no leave or blur to follow: it lets go as it goes.
+  const letGo = useEffectEvent(() => onUnpoint(agent.name));
+  useEffect(() => () => letGo(), []);
   const age = ageOf(agent, now);
   const silent = age > SILENT_MS;
   const beat = silent ? t("agents.silent", { age: shortAge(age) }) : t("agents.ago", { age: shortAge(age) });
   const body = (
     <>
-      <span className="kpg-agent-mark" data-state={agent.state} aria-hidden="true">
+      <span
+        className="kpg-agent-mark"
+        data-state={agent.state}
+        title={t(`agents.state.${agent.state}`)}
+        aria-hidden="true"
+      >
         {markOf(agent.name)}
       </span>
       <span className="kpg-crew-name">
@@ -166,10 +179,10 @@ function AgentRow({ agent, now, where, onLight }: RowProps) {
     </>
   );
   const light = {
-    onMouseEnter: () => onLight(where?.goalId ?? null),
-    onMouseLeave: () => onLight(null),
-    onFocus: () => onLight(where?.goalId ?? null),
-    onBlur: () => onLight(null),
+    onMouseEnter: () => onPoint(agent.name),
+    onMouseLeave: () => onUnpoint(agent.name),
+    onFocus: () => onPoint(agent.name),
+    onBlur: () => onUnpoint(agent.name),
   };
   // A row with a card opens it, as a token on the tracks does.
   return agent.card ? (
@@ -195,11 +208,17 @@ function describe(blip: Blip, t: Translate): string {
   return t(`agents.blip.${blip.kind}`, options);
 }
 
+// "build-bot (working), scout (waiting on a decision)": the agents holding a
+// card, each with its state in words, since a mark shows it by its ring.
+export function holdersNamed(agents: readonly Agent[], t: Translate): string {
+  return agents.map((a) => `${a.name} (${t(`agents.state.${a.state}`)})`).join(", ");
+}
+
 // The two-letter marks of the agents holding a card, on a goal's title.
 export function HeldMarks({ agents }: { agents: readonly Agent[] | undefined }) {
   const t = useT();
   if (!agents || agents.length === 0) return null;
-  const names = agents.map((a) => a.name).join(", ");
+  const names = holdersNamed(agents, t);
   return (
     <span className="kpg-held" role="img" aria-label={t("agents.heldBy", { agents: names })} title={names}>
       {agents.map((a) => (

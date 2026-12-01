@@ -24,15 +24,20 @@ export function apiOf(get: (path: string) => Promise<unknown>): ApiClient {
   return { get: get as ApiClient["get"], post: refuse, put: refuse, patch: refuse, delete: refuse };
 }
 
-type Options = { kaneo?: ApiClient; plugin?: ApiClient };
+// The workspace's plugin settings as Kaneo hands them over; a test changes
+// them in place and re-renders, as Kaneo does after an admin saves them.
+export type HostSettings = Record<string, unknown>;
 
-export function installHost({ kaneo = apiOf(refuse), plugin = apiOf(refuse) }: Options = {}): void {
+type Options = { kaneo?: ApiClient; plugin?: ApiClient; settings?: HostSettings };
+
+export function installHost({ kaneo = apiOf(refuse), plugin = apiOf(refuse), settings = {} }: Options = {}): void {
   const plain =
     (tag: string) =>
     ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
       createElement(tag, props, children);
   const host: Partial<PluginHost> = {
     useT: () => translate,
+    usePlugin: () => ({ id: "goals", version: "0.0.0", workspaceId: "w", settings: { ...settings } }),
     useKaneoApi: () => kaneo,
     usePluginApi: () => plugin,
     useOpenTask: () => () => undefined,

@@ -1,12 +1,12 @@
 import { useOpenTask, useT, useToast } from "@kaneo/plugin-sdk/web";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ActivityEvent } from "../../server/activity-log.js";
 import { type CardSummary, type GoalNode, stateOf, ticketOf } from "../../tree/goal-tree.js";
 import { cardsIn, type Day, dayOf, finalStatuses, type NowGoal, nowView, starts } from "../../tree/now.js";
 import type { Lookup } from "../goals-board.js";
 import { SprintChips } from "../marks.js";
 import { boardColor, boardVar } from "../board-color.js";
-import { AgentsStrip, HeldMarks } from "./agents-strip.js";
+import { AgentsStrip, HeldMarks, holdersNamed } from "./agents-strip.js";
 import { Count, Presence } from "./animated.js";
 import { type Agent, groupCrew, holders, markOf, type Where } from "./crew.js";
 import { usePresence } from "./presence.js";
@@ -73,13 +73,19 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
   const day = dayOf(activity.events, finalStatuses(goals), useToday());
   const shown = cardsIn([...view.now, ...view.next]);
   const [hover] = useState(createHoverStore);
-  // The goal an agent row points at, outlined among the tracks.
-  const [lit, setLit] = useState<string | null>(null);
   const listed = [...view.now, ...view.next];
-  // Without the Agents plugin the crew is absent: no strip, no marker.
+  // With the setting off, or no plugin reporting agents, the crew is absent:
+  // no strip, no marker.
   const crew = activity.crew.status === "absent" ? null : activity.crew;
   const held = holders(crew?.agents ?? []);
   const where = whereIn(listed);
+  // The agent whose row the reader points at, by name: its goal is outlined
+  // among the tracks for as long as the agent is listed and holds a card
+  // under it, so an agent leaving takes the outline with it.
+  const [pointed, setPointed] = useState<string | null>(null);
+  const unpoint = useCallback((agent: string) => setPointed((p) => (p === agent ? null : p)), []);
+  const pointedAt = pointed === null ? undefined : crew?.agents.find((a) => a.name === pointed);
+  const lit = pointedAt?.card ? (where.get(pointedAt.card.taskId)?.goalId ?? null) : null;
 
   // What the page showed first stays still; what arrives after it animates.
   const ready = useRef(false);
@@ -188,7 +194,8 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
               (id) => where.get(id),
             )}
             whereOf={(id) => where.get(id)}
-            onLight={setLit}
+            onPoint={setPointed}
+            onUnpoint={unpoint}
           />
         )}
         <Feed events={activity.events} shown={shown} lookup={lookup} ready={appear} />
@@ -274,7 +281,7 @@ function Track({ now, held, lit, day, focus, lookup, sprints, onSelect, onHover 
       since: tok.state === "active" && since ? t("now.since", { time: clock(since) }) : null,
       dim: focus !== null && tok.card.projectId !== focus,
       agents: agents.map((a) => ({ mark: markOf(a.name), state: a.state })),
-      heldBy: agents.length === 0 ? null : t("agents.heldBy", { agents: agents.map((a) => a.name).join(", ") }),
+      heldBy: agents.length === 0 ? null : t("agents.heldBy", { agents: holdersNamed(agents, t) }),
     };
   });
   const signature = JSON.stringify(tokens);

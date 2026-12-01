@@ -1,5 +1,5 @@
 import { Skeleton } from "@kaneo/plugin-sdk/ui";
-import { useKaneoApi, useT } from "@kaneo/plugin-sdk/web";
+import { useKaneoApi, usePlugin, useT } from "@kaneo/plugin-sdk/web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ActivityEvent, MAX_EVENTS } from "../server/activity-log.js";
@@ -12,6 +12,7 @@ import { GoalDetail } from "./goal-detail.js";
 import { rereadFor } from "../tree/now.js";
 import { NowDashboard } from "./now/now-dashboard.js";
 import { useActivity } from "./now/use-activity.js";
+import { showsAgents } from "../settings.js";
 
 type Props = {
   workspaceId: string;
@@ -54,6 +55,8 @@ const MAX_HELD = MAX_EVENTS;
 export function GoalsBoard({ workspaceId, projectId }: Props) {
   const api = useKaneoApi();
   const t = useT();
+  // Off unless the workspace turns it on (settings.ts).
+  const followAgents = showsAgents(usePlugin().settings);
   const queryClient = useQueryClient();
   const [choices, setChoices] = useState(() => readChoices(workspaceId));
   useEffect(() => writeChoices(workspaceId, choices), [workspaceId, choices]);
@@ -109,15 +112,19 @@ export function GoalsBoard({ workspaceId, projectId }: Props) {
   // News that lands while the first walk runs may have missed it: held until
   // the tree lands, then weighed against when that walk started.
   const held = useRef<ActivityEvent[]>([]);
-  const activity = useActivity(workspaceId, (events, backlog) => {
-    const tree = query.data;
-    if (!tree) {
-      held.current = [...held.current, ...events].slice(-MAX_HELD);
-      return;
-    }
-    // Back on the page with a tree from the cache: what changed since it was read.
-    weigh(tree, backlog ? since(tree, events) : events);
-  });
+  const activity = useActivity(
+    workspaceId,
+    (events, backlog) => {
+      const tree = query.data;
+      if (!tree) {
+        held.current = [...held.current, ...events].slice(-MAX_HELD);
+        return;
+      }
+      // Back on the page with a tree from the cache: what changed since it was read.
+      weigh(tree, backlog ? since(tree, events) : events);
+    },
+    followAgents,
+  );
   const weighHeld = useEffectEvent((tree: GoalsData) => {
     const events = held.current;
     held.current = [];

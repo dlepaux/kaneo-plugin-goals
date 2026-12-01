@@ -24,9 +24,11 @@ The plugin's server part records the card changes Kaneo reports (created, status
 
 ## Agents at work (optional)
 
-When the workspace also runs an Agents plugin, one that answers `GET /api/plugins/agents/workspaces/<workspaceId>/presence` with the live coding agents and the card each holds, Now shows them in a strip beside the goals: each agent under the goal it works on, with its last heartbeat and where its card stands, a short ticker of what changed while the page is open, and a marker on each card an agent holds. The strip follows the same reads as the live updates.
+Goals can show live agents if a compatible presence plugin is installed and the setting is on. A workspace admin turns on **Show agents at work** in the plugin's settings (**Settings → Workspace → Plugins**). It is off by default, and while it is off Goals reads nothing for it and the page is unchanged.
 
-Without that plugin the route answers 404, nothing of this shows, and the page is unchanged. It asks the route again once a minute.
+When it is on, Now shows a strip beside the goals: each agent under the goal it works on, with its last heartbeat and where its card stands, a short ticker of what changed while the page is open, and a marker on each card an agent holds. The page reads the agents from `GET /api/plugins/agents/workspaces/<workspaceId>/presence`, which answers `{ "agents": [...] }`, each with `agent`, `state` (`working`, `reviewing` or `waiting`), `card` and `updatedAt`. If no plugin answers that route, nothing shows, and the page asks again once a minute.
+
+## Requirements
 
 Kaneo with its plugin system. No release includes it yet (v2.50.0 does not), so you need a nightly image from the end of November 2026 or later. This plugin is built and tested against `ghcr.io/usekaneo/kaneo:nightly-f739802`.
 

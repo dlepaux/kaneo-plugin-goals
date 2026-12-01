@@ -1,12 +1,14 @@
 // The agents at work, as an Agents plugin reports them:
 // an optional companion. Coding agents report their presence to that plugin,
-// and its route lists the live ones with the card each holds. When the route
-// is there, Now shows them beside the goals and marks the cards they hold.
-// When it is not (the plugin is not installed, or not enabled in this
-// workspace), nothing here shows and the page is exactly what it is without.
+// and its route lists the live ones with the card each holds. Only when the
+// workspace turns on "Show agents at work" (settings.ts) and the route is
+// there does Now show them beside the goals and mark the cards they hold.
+// Otherwise (the setting off, the plugin not installed, or not enabled in
+// this workspace) nothing here shows and the page is what it is without.
 //
 // Pure functions over plain data: the polling lives in use-activity.ts.
 
+import { isPluginApiError } from "@kaneo/plugin-sdk/web";
 import { z } from "zod/mini";
 import type { CardState } from "../../tree/goal-tree.js";
 
@@ -33,9 +35,9 @@ const agentSchema = z.object({
   parent: z.optional(z.nullable(heldSchema)),
   spawnedBy: z.optional(z.nullable(z.string())),
   // Kaneo's clock at the agent's last report.
-  updatedAt: z.string(),
+  updatedAt: z.iso.datetime({ offset: true }),
 });
-const answerSchema = z.object({ agents: z.array(agentSchema) });
+const answerSchema = z.object({ agents: z.array(z.unknown()) });
 
 export type Agent = {
   name: string;
@@ -47,14 +49,18 @@ export type Agent = {
 };
 
 // An answer not shaped as the route's is not the Agents plugin: null. An agent
-// in a state this page does not know (a later version's, or one that left)
-// is left out rather than drawn wrong.
+// this page cannot draw (a state it does not know, from a later version, or a
+// report it cannot read, such as a time it cannot date) is left out rather
+// than drawn wrong.
 export function parsePresence(raw: unknown): Agent[] | null {
   const parsed = answerSchema.safeParse(raw);
   if (!parsed.success) return null;
   const known = new Set<string>(AGENT_STATES);
   return parsed.data.agents
-    .filter((a) => known.has(a.state))
+    .flatMap((raw) => {
+      const agent = agentSchema.safeParse(raw);
+      return agent.success && known.has(agent.data.state) ? [agent.data] : [];
+    })
     .map((a) => ({
       name: a.agent,
       state: a.state as AgentState,
@@ -88,9 +94,9 @@ export type PresenceRead = { ok: true; agents: Agent[] } | { ok: false; absent: 
 // A refusal or a missing route says the plugin is not there for this reader;
 // a 5xx, a timeout, a rate limit or a network failure says nothing about it.
 export function readFailure(error: unknown): PresenceRead {
-  const status = error instanceof Error && "status" in error ? error.status : undefined;
-  const refused = typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
-  return { ok: false, absent: refused };
+  if (!isPluginApiError(error)) return { ok: false, absent: false };
+  const { status } = error;
+  return { ok: false, absent: status >= 400 && status < 500 && status !== 408 && status !== 429 };
 }
 
 // The crew after a read. An answer that changes nothing keeps the same value,

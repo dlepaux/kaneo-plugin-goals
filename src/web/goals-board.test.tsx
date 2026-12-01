@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
 import type { GoalsData } from "../tree/load-goals.js";
 import { GoalsBoard } from "./goals-board.js";
-import { apiOf, installHost, withQueries } from "./test-host.js";
+import { apiOf, type HostSettings, installHost, withQueries } from "./test-host.js";
 
 const card = (id: string, title: string, status: string, isCompleted = false, projectId = "p"): CardSummary => ({
   id,
@@ -48,18 +48,22 @@ const quiet = { seq: 0, reset: true, events: [], degraded: false };
 
 type PageOptions = {
   activity?: () => Promise<unknown>;
-  // Kaneo's API: only the Agents plugin's presence route is read once the tree is in.
+  // Kaneo's API: only the presence route is read once the tree is in.
   kaneo?: (path: string) => Promise<unknown>;
   projectId?: string;
+  // The workspace's plugin settings; the test may change them, then rerender.
+  settings?: HostSettings;
 };
 
 // Renders the workspace page over a tree already read, so no walk runs.
-async function page(tree: GoalsData, { activity = async () => quiet, kaneo, projectId }: PageOptions = {}) {
-  installHost({ plugin: apiOf(activity), kaneo: kaneo ? apiOf(kaneo) : undefined });
+async function page(tree: GoalsData, { activity = async () => quiet, kaneo, projectId, settings }: PageOptions = {}) {
+  installHost({ plugin: apiOf(activity), kaneo: kaneo ? apiOf(kaneo) : undefined, settings });
   const wrapper = withQueries((client) => client.setQueryData(["kaneo-plugin-goals", "tree", "w"], tree));
-  render(createElement(GoalsBoard, { workspaceId: "w", projectId }), { wrapper });
+  const view = render(createElement(GoalsBoard, { workspaceId: "w", projectId }), { wrapper });
   // Lets the first activity read land.
   await act(async () => undefined);
+  // Kaneo re-renders the page with the settings an admin saved.
+  return { rerender: () => view.rerender(createElement(GoalsBoard, { workspaceId: "w", projectId })) };
 }
 
 const showAll = (hideDone: boolean, focus: string | null = null) =>
@@ -226,6 +230,7 @@ describe("news while the first walk runs", () => {
 describe("the agents strip", () => {
   const shipping = goal(card("e1", "Ship the Now view", "doing"), [card("c2", "Draw the tracks", "doing")]);
   const notFound = Object.assign(new Error("Not found"), { status: 404 });
+  const outage = Object.assign(new Error("Bad gateway"), { status: 502 });
   const presence = "/plugins/agents/workspaces/w/presence";
   const onTracks = {
     agent: "build-bot",
@@ -236,24 +241,58 @@ describe("the agents strip", () => {
     spawnedBy: null,
     updatedAt: new Date().toISOString(),
   };
+  const answering =
+    (...agents: object[]) =>
+    async (path: string) => {
+      if (path !== presence) throw notFound;
+      return { agents, timeoutMs: 180000 };
+    };
+  const on = () => ({ showAgents: true });
 
   afterEach(() => vi.useRealTimers());
 
-  // What the page draws, without what only the strip adds.
+  const strip = () => screen.queryByRole("region", { name: "Agents" });
+  // The whole Now view, strip and markers included.
   const nowView = () => document.querySelector(".kpg-now")?.outerHTML;
+  // A page that never asks for agents, to compare against.
+  async function withoutAgents(): Promise<string | undefined> {
+    vi.useFakeTimers();
+    await page(data([shipping]));
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    const html = nowView();
+    expect(html).toContain("Draw the tracks");
+    cleanup();
+    vi.useRealTimers();
+    return html;
+  }
 
-  it("stays hidden without the Agents plugin, the page as it is without it, and asks once a minute", async () => {
+  it("is off by default: the presence route is never asked, and nothing shows", async () => {
     vi.useFakeTimers();
     const asked: string[] = [];
     await page(data([shipping]), {
       kaneo: async (path) => {
         asked.push(path);
+        return answering(onTracks)(path);
+      },
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(70_000));
+    expect(asked).toEqual([]);
+    expect(strip()).toBeNull();
+    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+  });
+
+  it("turned on without a plugin answering, draws the page as when off, and asks once a minute", async () => {
+    const off = await withoutAgents();
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => {
+        asked.push(path);
         throw notFound;
       },
     });
-    const without = nowView();
-    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
-    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+    expect(strip()).toBeNull();
     expect(screen.getByRole("complementary", { name: "Activity" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Live");
 
@@ -262,24 +301,24 @@ describe("the agents strip", () => {
     expect(asked).toEqual([presence]);
     await act(async () => vi.advanceTimersByTimeAsync(45_000));
     expect(asked).toEqual([presence, presence]);
-    expect(nowView()).toBe(without);
+    expect(nowView()).toBe(off);
   });
 
-  it("draws the same page when the route answers nothing a reader can use", async () => {
-    await page(data([shipping]), { kaneo: async () => "<!doctype html>" });
-    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
-    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+  it("draws the page as when off when the route answers nothing a reader can use", async () => {
+    const off = await withoutAgents();
+    vi.useFakeTimers();
+    await page(data([shipping]), { settings: on(), kaneo: async () => "<!doctype html>" });
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(strip()).toBeNull();
+    expect(nowView()).toBe(off);
   });
 
-  it("lists the live agents by goal and marks the card each holds", async () => {
+  it("lists the live agents by goal and marks the card each holds, its state in words", async () => {
     await page(data([shipping]), {
-      kaneo: async (path) => {
-        if (path !== presence) throw notFound;
-        return { agents: [onTracks, { ...onTracks, agent: "idle-one", card: null, parent: null }], timeoutMs: 180000 };
-      },
+      settings: on(),
+      kaneo: answering(onTracks, { ...onTracks, agent: "idle-one", card: null, parent: null }),
     });
-    const strip = screen.getByRole("region", { name: "Agents" });
-    expect(strip.textContent).toContain("2 live");
+    expect(strip()?.textContent).toContain("2 live");
     const group = screen.getByRole("group", { name: "HL-1 Ship the Now view" });
     expect(group.textContent).toContain("build-bot");
     expect(screen.getByRole("group", { name: "Holding no card" }).textContent).toContain("idle-one");
@@ -289,6 +328,108 @@ describe("the agents strip", () => {
 
     const token = document.querySelector('.kpg-tok[data-id="c2"]');
     expect(token?.hasAttribute("data-held")).toBe(true);
-    expect(token?.getAttribute("aria-label")).toBe("HL-2 Draw the tracks, held by build-bot");
+    expect(token?.getAttribute("aria-label")).toBe("HL-2 Draw the tracks, held by build-bot (working)");
+  });
+
+  it("shows the strip once turned on, and hides it, and stops asking, once turned off", async () => {
+    vi.useFakeTimers();
+    const settings: HostSettings = {};
+    const asked: string[] = [];
+    const { rerender } = await page(data([shipping]), {
+      settings,
+      kaneo: async (path) => {
+        asked.push(path);
+        return answering(onTracks)(path);
+      },
+    });
+    expect(strip()).toBeNull();
+
+    settings.showAgents = true;
+    rerender();
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(strip()?.textContent).toContain("1 live");
+    expect(document.querySelector('.kpg-tok[data-id="c2"]')?.hasAttribute("data-held")).toBe(true);
+
+    settings.showAgents = false;
+    rerender();
+    expect(strip()).toBeNull();
+    const before = asked.length;
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(asked.length).toBe(before);
+    expect(strip()).toBeNull();
+    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+  });
+
+  it("keeps the last list, marked as not followed, when the route fails after answering", async () => {
+    vi.useFakeTimers();
+    let up = true;
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => {
+        if (!up) throw outage;
+        return answering(onTracks)(path);
+      },
+    });
+    expect(strip()?.textContent).toContain("1 live");
+    up = false;
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(strip()?.textContent).toContain("Not followed right now");
+    expect(strip()?.textContent).toContain("build-bot");
+  });
+
+  it.each([
+    ["hangs", () => new Promise<never>(() => undefined)],
+    ["fails", async () => Promise.reject(outage)],
+  ])("keeps the activity log at its pace while the presence read %s", async (_, presenceRead) => {
+    vi.useFakeTimers();
+    let activityReads = 0;
+    await page(data([shipping]), {
+      settings: on(),
+      activity: async () => {
+        activityReads += 1;
+        return quiet;
+      },
+      kaneo: presenceRead,
+    });
+    const first = activityReads;
+    await act(async () => vi.advanceTimersByTimeAsync(16_000));
+    expect(activityReads - first).toBe(4);
+    expect(screen.getByRole("status").textContent).toContain("Live");
+  });
+
+  it("stops asking a read that never answers after a while, and says so", async () => {
+    vi.useFakeTimers();
+    let hang = false;
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => (hang ? new Promise<never>(() => undefined) : answering(onTracks)(path)),
+    });
+    hang = true;
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(strip()?.textContent).not.toContain("Not followed right now");
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(strip()?.textContent).toContain("Not followed right now");
+  });
+
+  it("drops the outline on a goal when the agent pointed at leaves", async () => {
+    vi.useFakeTimers();
+    let agents: object[] = [onTracks];
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => answering(...agents)(path),
+    });
+    const row = () => screen.getByRole("button", { name: /^build-bot/ });
+    fireEvent.mouseEnter(row());
+    const track = () => document.querySelector(".kpg-track");
+    expect(track()?.hasAttribute("data-lit")).toBe(true);
+
+    agents = [];
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(track()?.hasAttribute("data-lit")).toBe(false);
+    // Back again, nobody pointing at it: no outline.
+    agents = [onTracks];
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(row()).toBeTruthy();
+    expect(track()?.hasAttribute("data-lit")).toBe(false);
   });
 });

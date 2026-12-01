@@ -73,10 +73,24 @@ describe("parsePresence", () => {
     );
   });
 
+  it("leaves out an agent whose report it cannot read, keeping the others", () => {
+    const unread = [
+      { agent: "alpha" },
+      wire("beta", { updatedAt: "yesterday" }),
+      wire("gamma", { updatedAt: "2026-12-01 10:00" }),
+      wire("delta"),
+    ];
+    expect(parsePresence({ agents: unread })?.map((a) => a.name)).toEqual(["delta"]);
+  });
+
+  it("dates a report stamped with an offset", () => {
+    expect(parsePresence({ agents: [wire("alpha", { updatedAt: "2026-12-01T11:00:00+01:00" })] })).toHaveLength(1);
+  });
+
   it("is null for anything not shaped as the route's answer", () => {
     expect(parsePresence("<!doctype html>")).toBeNull();
     expect(parsePresence({ message: "Not found" })).toBeNull();
-    expect(parsePresence({ agents: [{ agent: "alpha" }] })).toBeNull();
+    expect(parsePresence({ agents: "alpha" })).toBeNull();
   });
 });
 
