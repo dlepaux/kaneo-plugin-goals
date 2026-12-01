@@ -1183,6 +1183,10 @@ button.kpg-crew-row:hover {
   border-top: 1px solid var(--border);
 }
 
+.kpg-crew-ticker > .kpg-note {
+  font-size: 0.72rem;
+}
+
 .kpg-crew-blip {
   margin: 0;
   overflow: hidden;
