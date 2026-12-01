@@ -8,7 +8,7 @@ ARG KANEO_VERSION=nightly-f739802
 ARG KANEO_DIGEST=sha256:99a0eebb612c340034c3100c893a9b82c78a2b2fec0be361f68decfed39a43eb
 
 # Built on the build machine's own platform: the output is plain JavaScript.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS plugin
+FROM --platform=$BUILDPLATFORM node:26-alpine AS plugin
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY vendor vendor
