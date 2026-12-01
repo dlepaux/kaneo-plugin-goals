@@ -28,20 +28,27 @@ Kaneo with its plugin system. No release includes it yet (v2.50.0 does not), so 
 
 ## Install
 
-Each [release](https://github.com/dlepaux/kaneo-plugin-goals/releases) ships the plugin two ways. The plugin is not on npm yet, so `kaneo plugin add` cannot fetch it by name.
+The plugin is on npm as [`kaneo-plugin-goals`](https://www.npmjs.com/package/kaneo-plugin-goals), and each [release](https://github.com/dlepaux/kaneo-plugin-goals/releases) also ships a Kaneo image with it inside.
 
 ### Into your Kaneo folder
 
-In the folder Kaneo reads at `/kaneo` (see Kaneo's [plugin guide](https://kaneo.app/docs/core/plugins)), install the package from the release, then add the plugin to your config:
+In the folder Kaneo reads at `/kaneo` (see Kaneo's [plugin guide](https://kaneo.app/docs/core/plugins)), let Kaneo's CLI add it, with the image tag you deploy:
 
 ```sh
-npm install --save-exact --ignore-scripts \
-  https://github.com/dlepaux/kaneo-plugin-goals/releases/download/vX.Y.Z/kaneo-plugin-goals-X.Y.Z.tgz
+docker run --rm -it -v "$PWD:/kaneo" --user "$(id -u):$(id -g)" \
+  ghcr.io/usekaneo/kaneo:<version> kaneo plugin add kaneo-plugin-goals
+```
+
+It picks the newest release that supports your Kaneo and adds it to your config. The plugin is not in Kaneo's plugin catalog yet, so the command asks before installing it.
+
+Or by hand:
+
+```sh
+npm install --save-exact --ignore-scripts kaneo-plugin-goals
 ```
 
 ```js
-// kaneo.config.mjs. A plain object: `defineConfig` from @kaneo/config only returns its argument,
-// and @kaneo/config is not on npm yet either.
+// kaneo.config.mjs. A plain object: `defineConfig` from @kaneo/config only returns its argument.
 import goals from "kaneo-plugin-goals";
 
 export default {
@@ -57,7 +64,7 @@ Either way, restart Kaneo, then a workspace admin enables Goals in **Settings â†
 
 ## Releases
 
-Versions follow [semantic versioning](https://semver.org) and are cut automatically from [Conventional Commits](https://www.conventionalcommits.org) on `main`. What changed is in [changelog.md](changelog.md) and on each release.
+Versions follow [semantic versioning](https://semver.org) and are cut automatically from [Conventional Commits](https://www.conventionalcommits.org) on `main`. What changed is in [changelog.md](changelog.md) and on each release. Each release reaches npm with [provenance](https://docs.npmjs.com/generating-provenance-statements), which ties the package to the commit and the CI run that built it.
 
 ## Development
 

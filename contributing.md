@@ -46,6 +46,18 @@ issue, with what you did, what you expected, what happened, and your plugin and 
   [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`…): releases
   and the changelog are generated from them.
 
+## Releasing
+
+Merging to `main` is the release: CI cuts the version from the commit messages, tags it, publishes the
+GitHub release, the image and the npm package. npm takes CI's OIDC token through
+[trusted publishing](https://docs.npmjs.com/trusted-publishers), with the publisher set to this
+repository, the workflow `ci.yml` and the environment `npm`. No npm token is stored anywhere.
+
+npm can set up trusted publishing only on a package that already exists, and a new setup lapses
+unless a publish goes through it within 2 days. So the package's first version on npm was a throwaway
+`0.0.0`, published and deprecated by hand. Then "Run workflow" on `main` published the latest
+release, as it does for any release npm missed.
+
 ## Code of conduct
 
 This project follows the [code of conduct](code-of-conduct.md).

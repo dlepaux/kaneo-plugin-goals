@@ -6,8 +6,9 @@ name: CI
 #               plugin needs nothing outside the repository: Kaneo is a fake host inside the tests.
 #   - check:    builds the Kaneo image with the plugin inside, on x64 and arm64, and runs Kaneo's own
 #               `kaneo plugin check` against it: a plugin that would stop Kaneo's boot fails here.
-#   - release:  semantic-release on push to main (version bump, changelog.md, tag, GitHub release
-#               with the package tarball).
+#   - release:  semantic-release on main (version bump, changelog.md, tag, GitHub release with the
+#               package tarball).
+#   - npm:      the latest release to npm, with provenance, when npm does not have it yet.
 #   - docker:   on a release only, the linux/amd64 + linux/arm64 image to GHCR.
 #
 # test and check are all a pull request runs, with a read-only token and no secrets. Every action
@@ -88,7 +89,8 @@ jobs:
 
   release:
     needs: [test, check]
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    # A push to main, or a dispatch on main: the dispatch is how npm gets a release it missed (npm job).
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Two pushes in quick succession release one after the other, never at once.
@@ -154,6 +156,88 @@ jobs:
             echo "version=${version}"
           } >> "$GITHUB_OUTPUT"
           echo "release resolved: released=${published} version=${version:-<none>}"
+
+  # npm's trusted publishing: npm takes this job's OIDC token, so no npm token is stored anywhere. The
+  # trusted publisher on npmjs.com names this file (ci.yml) and the npm environment, which only main may
+  # deploy to: rename either and the publish fails until the publisher is set up again.
+  #
+  # It publishes the latest GitHub release whenever npm lacks it, not only the release this run cut, so
+  # "Run workflow" on main publishes a release npm missed: after the first-publish bootstrap
+  # (contributing.md), or when npm failed after the tag landed.
+  npm:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    # Two pushes in quick succession would otherwise both try to publish the same version.
+    concurrency:
+      group: npm
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACKAGE: kaneo-plugin-goals
+    steps:
+      # Only a 404 means "not on npm": any other failure stops the job rather than guess.
+      - name: The latest release, and whether npm has it
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          name="$PACKAGE"
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          version="${tag#v}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if ! out=$(npm view "$name" name 2>&1); then
+            if grep -q E404 <<<"$out"; then
+              echo "::notice::$name is not on npm yet: its first publish is by hand (contributing.md, Releasing)."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "$out"
+            echo "::error::npm view $name failed for a reason other than a missing package"
+            exit 1
+          fi
+          if out=$(npm view "$name@$version" version 2>&1); then
+            echo "$name@$version is already on npm: nothing to publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif grep -q E404 <<<"$out"; then
+            echo "$name@$version is not on npm yet: publishing"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out"
+            echo "::error::npm view $name@$version failed for a reason other than a missing version"
+            exit 1
+          fi
+
+      - if: steps.pending.outputs.publish == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.pending.outputs.tag }}
+          persist-credentials: false
+
+      - if: steps.pending.outputs.publish == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm 11.5.1 or later; an older one would fail on a missing token instead.
+      - if: steps.pending.outputs.publish == 'true'
+        name: npm supports trusted publishing
+        run: |
+          v=$(npm --version)
+          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$v" \
+            || { echo "::error::npm $v predates trusted publishing (11.5.1)"; exit 1; }
+
+      # prepack builds dist/ from the tag, as the release's own tarball was built.
+      - if: steps.pending.outputs.publish == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - if: steps.pending.outputs.publish == 'true'
+        run: npm publish --provenance --access public
 
   # Both architectures from one x64 runner: the plugin builds on $BUILDPLATFORM and the final stage
   # only copies files onto Kaneo's own multi-arch image, so no emulation is needed.
