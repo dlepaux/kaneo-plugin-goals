@@ -18,6 +18,12 @@
       "groupName": "npm minor and patch updates"
     },
     {
+      "description": "Node's major follows Kaneo's: the plugin's server part runs in Kaneo's Node, so CI and the build use that one. Raise it when Kaneo's image does.",
+      "matchPackageNames": ["node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "The Kaneo base image moves only by a reviewed change: its migrations cannot be rolled back.",
       "matchManagers": ["dockerfile"],
       "matchPackageNames": ["ghcr.io/usekaneo/kaneo"],
