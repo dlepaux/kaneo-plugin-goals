@@ -3,7 +3,7 @@
 // screen reader is told.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
 import type { GoalsData } from "../tree/load-goals.js";
 import { GoalsBoard } from "./goals-board.js";
@@ -46,11 +46,16 @@ const data = (goals: GoalNode[]): GoalsData => ({
 
 const quiet = { seq: 0, reset: true, events: [], degraded: false };
 
-type PageOptions = { activity?: () => Promise<unknown>; projectId?: string };
+type PageOptions = {
+  activity?: () => Promise<unknown>;
+  // Kaneo's API: only the Agents plugin's presence route is read once the tree is in.
+  kaneo?: (path: string) => Promise<unknown>;
+  projectId?: string;
+};
 
 // Renders the workspace page over a tree already read, so no walk runs.
-async function page(tree: GoalsData, { activity = async () => quiet, projectId }: PageOptions = {}) {
-  installHost({ plugin: apiOf(activity) });
+async function page(tree: GoalsData, { activity = async () => quiet, kaneo, projectId }: PageOptions = {}) {
+  installHost({ plugin: apiOf(activity), kaneo: kaneo ? apiOf(kaneo) : undefined });
   const wrapper = withQueries((client) => client.setQueryData(["kaneo-plugin-goals", "tree", "w"], tree));
   render(createElement(GoalsBoard, { workspaceId: "w", projectId }), { wrapper });
   // Lets the first activity read land.
@@ -215,5 +220,75 @@ describe("news while the first walk runs", () => {
     const slow = await newsDuringFirstWalk(new Date(Date.now() - 60_000));
     await act(async () => undefined);
     expect(slow.walks()).toBe(1);
+  });
+});
+
+describe("the agents strip", () => {
+  const shipping = goal(card("e1", "Ship the Now view", "doing"), [card("c2", "Draw the tracks", "doing")]);
+  const notFound = Object.assign(new Error("Not found"), { status: 404 });
+  const presence = "/plugins/agents/workspaces/w/presence";
+  const onTracks = {
+    agent: "build-bot",
+    state: "working",
+    heartbeatAt: new Date().toISOString(),
+    card: { ticket: "HL-2", taskId: "c2", projectId: "p", title: "Draw the tracks" },
+    parent: { ticket: "HL-1", taskId: "e1", projectId: "p", title: "Ship the Now view" },
+    spawnedBy: null,
+    updatedAt: new Date().toISOString(),
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  // What the page draws, without what only the strip adds.
+  const nowView = () => document.querySelector(".kpg-now")?.outerHTML;
+
+  it("stays hidden without the Agents plugin, the page as it is without it, and asks once a minute", async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    await page(data([shipping]), {
+      kaneo: async (path) => {
+        asked.push(path);
+        throw notFound;
+      },
+    });
+    const without = nowView();
+    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Activity" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Live");
+
+    // Activity keeps its pace; the missing route is not asked again for a minute.
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(asked).toEqual([presence]);
+    await act(async () => vi.advanceTimersByTimeAsync(45_000));
+    expect(asked).toEqual([presence, presence]);
+    expect(nowView()).toBe(without);
+  });
+
+  it("draws the same page when the route answers nothing a reader can use", async () => {
+    await page(data([shipping]), { kaneo: async () => "<!doctype html>" });
+    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+    expect(document.querySelector(".kpg-held, [data-held]")).toBeNull();
+  });
+
+  it("lists the live agents by goal and marks the card each holds", async () => {
+    await page(data([shipping]), {
+      kaneo: async (path) => {
+        if (path !== presence) throw notFound;
+        return { agents: [onTracks, { ...onTracks, agent: "idle-one", card: null, parent: null }], timeoutMs: 180000 };
+      },
+    });
+    const strip = screen.getByRole("region", { name: "Agents" });
+    expect(strip.textContent).toContain("2 live");
+    const group = screen.getByRole("group", { name: "HL-1 Ship the Now view" });
+    expect(group.textContent).toContain("build-bot");
+    expect(screen.getByRole("group", { name: "Holding no card" }).textContent).toContain("idle-one");
+    // The agent's row opens its card, by keyboard too.
+    expect(screen.getByRole("button", { name: /build-bot.*HL-2 Draw the tracks/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "In progress" })).toBeTruthy();
+
+    const token = document.querySelector('.kpg-tok[data-id="c2"]');
+    expect(token?.hasAttribute("data-held")).toBe(true);
+    expect(token?.getAttribute("aria-label")).toBe("HL-2 Draw the tracks, held by build-bot");
   });
 });
