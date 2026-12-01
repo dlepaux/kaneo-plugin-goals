@@ -1,5 +1,6 @@
 dist
 vendor
 package-lock.json
-# Rendered by dlepaux/github-workflows: never edited here.
-.forgejo
+release
+# Written by semantic-release on each release.
+changelog.md

@@ -21,5 +21,5 @@ RUN npm run build \
 COPY deploy/ /out/
 
 FROM ghcr.io/usekaneo/kaneo:${KANEO_VERSION}@${KANEO_DIGEST}
-LABEL org.opencontainers.image.source=https://forgejo.lepaux.com/dlepaux/kaneo-plugin-goals
+LABEL org.opencontainers.image.source=https://github.com/dlepaux/kaneo-plugin-goals
 COPY --from=plugin /out/ /kaneo/

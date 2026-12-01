@@ -1,0 +1,207 @@
+name: CI
+
+# kaneo-plugin-goals CI, on GitHub-hosted runners only:
+#
+#   - test:     type check, lint, format, tests, the build and what `npm pack` would ship. The
+#               plugin needs nothing outside the repository: Kaneo is a fake host inside the tests.
+#   - check:    builds the Kaneo image with the plugin inside, on x64 and arm64, and runs Kaneo's own
+#               `kaneo plugin check` against it: a plugin that would stop Kaneo's boot fails here.
+#   - release:  semantic-release on push to main (version bump, changelog.md, tag, GitHub release
+#               with the package tarball).
+#   - docker:   on a release only, the linux/amd64 + linux/arm64 image to GHCR.
+#
+# test and check are all a pull request runs, with a read-only token and no secrets. Every action
+# is pinned by commit SHA; the comment beside it names the tag it was resolved from.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only by default; the two jobs that publish widen it for themselves.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      # No dependency runs an install script: the build needs none.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+      # The release tarball holds package.json, the readme, the licence and dist/, and nothing
+      # else: no source, no tests, no vendored SDK.
+      - name: The package ships only what it should
+        run: |
+          set -eu
+          files=$(npm pack --dry-run --json --ignore-scripts | jq -r '.[0].files[].path' | sort)
+          printf '%s\n' "$files"
+          unexpected=$(printf '%s\n' "$files" | grep -v -E '^(package\.json|readme\.md|license\.md|dist/.+)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::unexpected files in the package: $unexpected"
+            exit 1
+          fi
+          printf '%s\n' "$files" | grep -q '^dist/index\.js$' || { echo "::error::dist/index.js is missing"; exit 1; }
+
+  check:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux/amd64 }
+          - { runner: ubuntu-24.04-arm, platform: linux/arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: kaneo-plugin-goals:check
+
+      # Kaneo's startup checks (manifest, engines range, entry points), without a database.
+      - run: docker run --rm kaneo-plugin-goals:check kaneo plugin check
+
+  release:
+    needs: [test, check]
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Two pushes in quick succession release one after the other, never at once.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.relout.outputs.released }}
+      version: ${{ steps.relout.outputs.version }}
+    steps:
+      # The release commit is pushed as this WRITE deploy key when main gets a ruleset GITHUB_TOKEN
+      # cannot push past. Unset, checkout falls back to GITHUB_TOKEN, which is enough without one.
+      # Only a push to main reaches this job, so no pull request can read the key.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      # `npm pack` in the release runs the prepack build, which needs the dev dependencies.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run semantic-release
+        id: semrel
+        uses: cycjimmy/semantic-release-action@b12c8f6015dc215fe37bc154d4ad456dd3833c90 # v6.0.0
+        with:
+          semantic_version: 24
+          extra_plugins: |
+            @semantic-release/changelog@6
+            @semantic-release/git@10
+            conventional-changelog-conventionalcommits@8
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The vX.Y.Z tag on HEAD backs up the action's outputs: an empty one would silently skip docker.
+      - name: Resolve release outputs
+        id: relout
+        env:
+          PUBLISHED: ${{ steps.semrel.outputs.new_release_published }}
+          VERSION: ${{ steps.semrel.outputs.new_release_version }}
+        run: |
+          set -eu
+          published="$PUBLISHED"; version="$VERSION"
+          if [ "$published" != 'true' ] || [ -z "$version" ]; then
+            tag=$(git tag --points-at HEAD --sort=-v:refname \
+                  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
+            if [ -n "$tag" ]; then
+              published='true'
+              version="${tag#v}"
+            else
+              published='false'
+            fi
+          fi
+          {
+            echo "released=${published}"
+            echo "version=${version}"
+          } >> "$GITHUB_OUTPUT"
+          echo "release resolved: released=${published} version=${version:-<none>}"
+
+  # Both architectures from one x64 runner: the plugin builds on $BUILDPLATFORM and the final stage
+  # only copies files onto Kaneo's own multi-arch image, so no emulation is needed.
+  docker:
+    needs: release
+    if: ${{ needs.release.outputs.released == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # The release tag, not github.sha: the version bump is a commit after the triggering one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ needs.release.outputs.version }}
+          persist-credentials: false
+
+      - name: The Kaneo this image is built on
+        id: kaneo
+        run: echo "version=$(sed -n 's/^ARG KANEO_VERSION=//p' Dockerfile)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ needs.release.outputs.version }}
+          # metadata-action takes the version label from the FIRST tag, `latest`, and the description
+          # from the repository's About text, and its labels override the Dockerfile's. Both are set
+          # here so the image says what the code says.
+          labels: |
+            org.opencontainers.image.version=${{ needs.release.outputs.version }}
+            org.opencontainers.image.description=Kaneo ${{ steps.kaneo.outputs.version }} with the Goals plugin ${{ needs.release.outputs.version }} installed.
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

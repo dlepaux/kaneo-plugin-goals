@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# The package tarball a release attaches (.releaserc.json).
+release/
 
 # The global gitignore drops vendor/; this one holds the Kaneo plugin SDK until npm has it.
 !vendor/

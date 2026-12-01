@@ -1,5 +1,9 @@
 # kaneo-plugin-goals
 
+[![CI](https://github.com/dlepaux/kaneo-plugin-goals/actions/workflows/ci.yml/badge.svg)](https://github.com/dlepaux/kaneo-plugin-goals/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dlepaux/kaneo-plugin-goals)](https://github.com/dlepaux/kaneo-plugin-goals/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](license.md)
+
 A Goals page for [Kaneo](https://github.com/usekaneo/kaneo): your epics, the cards that serve them and their subtasks, across every board of a workspace, in one place.
 
 - **Now** shows what is moving: the goals in a sprint or with a card in progress, each with its cards Not started, In progress and Done, then every other open goal under Up next. Cards move as they change.
@@ -24,30 +28,36 @@ Kaneo with its plugin system. No release includes it yet (v2.50.0 does not), so 
 
 ## Install
 
-The plugin is not on npm yet, so you build it from this repository. You need Node.js 24 and npm.
+Each [release](https://github.com/dlepaux/kaneo-plugin-goals/releases) ships the plugin two ways. The plugin is not on npm yet, so `kaneo plugin add` cannot fetch it by name.
+
+### Into your Kaneo folder
+
+In the folder Kaneo reads at `/kaneo` (see Kaneo's [plugin guide](https://kaneo.app/docs/core/plugins)), install the package from the release, then add the plugin to your config:
 
 ```sh
-npm ci
-npm run build
+npm install --save-exact --ignore-scripts \
+  https://github.com/dlepaux/kaneo-plugin-goals/releases/download/vX.Y.Z/kaneo-plugin-goals-X.Y.Z.tgz
 ```
 
-Then either:
+```js
+// kaneo.config.mjs. A plain object: `defineConfig` from @kaneo/config only returns its argument,
+// and @kaneo/config is not on npm yet either.
+import goals from "kaneo-plugin-goals";
 
-- **Your own Kaneo folder.** Follow Kaneo's [plugin guide](https://kaneo.app/docs/core/plugins) for the folder Kaneo reads at `/kaneo`. Copy this repository's `package.json` and `dist/` into `node_modules/kaneo-plugin-goals` inside that folder, and add the plugin to your config:
+export default {
+  plugins: [goals()],
+};
+```
 
-  ```js
-  // kaneo.config.mjs
-  import { defineConfig } from "@kaneo/config";
-  import goals from "kaneo-plugin-goals";
+### As a ready-made Kaneo image
 
-  export default defineConfig({
-    plugins: [goals()],
-  });
-  ```
+`ghcr.io/dlepaux/kaneo-plugin-goals:X.Y.Z` is Kaneo's own image with the plugin installed: use it in place of `ghcr.io/usekaneo/kaneo`. The image's description names the Kaneo it is built on, and [`Dockerfile`](Dockerfile) pins it. Pin the image by digest: Kaneo's database migrations cannot be rolled back, so a new plugin release can also mean a newer Kaneo.
 
-- **A Kaneo image with the plugin inside.** The [`Dockerfile`](Dockerfile) builds the plugin and adds it to Kaneo's own image with the config in [`deploy/`](deploy). Set the `KANEO_VERSION` and `KANEO_DIGEST` build arguments to the Kaneo you run.
+Either way, restart Kaneo, then a workspace admin enables Goals in **Settings → Workspace → Plugins**.
 
-Restart Kaneo, then a workspace admin enables Goals in **Settings → Workspace → Plugins**.
+## Releases
+
+Versions follow [semantic versioning](https://semver.org) and are cut automatically from [Conventional Commits](https://www.conventionalcommits.org) on `main`. What changed is in [changelog.md](changelog.md) and on each release.
 
 ## Development
 
@@ -59,7 +69,7 @@ npm run lint           # oxlint
 npm run format:check   # Prettier
 ```
 
-`scripts/seed-local.mjs` fills a local Kaneo dev instance with three boards and a few goals to look at. It refuses any API that is not on localhost.
+[contributing.md](contributing.md) has the rest. `scripts/seed-local.mjs` fills a local Kaneo dev instance with three boards and a few goals to look at. It refuses any API that is not on localhost.
 
 `@kaneo/plugin-sdk` is not on npm yet either: `vendor/` holds a build of it from Kaneo's repository (MIT).
 
