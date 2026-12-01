@@ -22,7 +22,11 @@ A Goals page for [Kaneo](https://github.com/usekaneo/kaneo): your epics, the car
 
 The plugin's server part records the card changes Kaneo reports (created, status, title, moved, deleted) in a short activity log per workspace, kept in Kaneo's plugin storage. The page reads that log and rereads the goal tree when a card it shows changes. Kaneo does not report links or labels yet, so a newly linked card or a new epic shows at the next reread, every two minutes, or when the tab regains focus.
 
-## Requirements
+## Agents at work (optional)
+
+When the workspace also runs an Agents plugin, one that answers `GET /api/plugins/agents/workspaces/<workspaceId>/presence` with the live coding agents and the card each holds, Now shows them in a strip beside the goals: each agent under the goal it works on, with its last heartbeat and where its card stands, a short ticker of what changed while the page is open, and a marker on each card an agent holds. The strip follows the same reads as the live updates.
+
+Without that plugin the route answers 404, nothing of this shows, and the page is unchanged. It asks the route again once a minute.
 
 Kaneo with its plugin system. No release includes it yet (v2.50.0 does not), so you need a nightly image from the end of November 2026 or later. This plugin is built and tested against `ghcr.io/usekaneo/kaneo:nightly-f739802`.
 

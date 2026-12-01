@@ -1,4 +1,4 @@
-// The agents at work, as the Agents plugin (kaneo-plugin-agents) reports them:
+// The agents at work, as an Agents plugin reports them:
 // an optional companion. Coding agents report their presence to that plugin,
 // and its route lists the live ones with the card each holds. When the route
 // is there, Now shows them beside the goals and marks the cards they hold.
