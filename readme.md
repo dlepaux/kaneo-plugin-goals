@@ -15,12 +15,18 @@ A Goals page for [Kaneo](https://github.com/usekaneo/kaneo): your epics, the car
 
 - An **epic** is any card with the label `epic`.
 - A card **serves** an epic when it is linked to it as a subtask (the epic is the parent). Subtasks of those cards show one level further down.
-- A card is **in progress** when its column's slug is `doing` or `in-progress`.
+- A card is **in progress** when its column's slug is `doing`, `in-progress` or `review`.
 - **Sprints** are optional. If the workspace has a board with the slug `SPR`, holding one card per sprint, a card linked `related` to an open sprint card puts its epic in that sprint, and the epic shows the sprint as a chip.
 
 ## Live updates
 
 The plugin's server part records the card changes Kaneo reports (created, status, title, moved, deleted) in a short activity log per workspace, kept in Kaneo's plugin storage. The page reads that log and rereads the goal tree when a card it shows changes. Kaneo does not report links or labels yet, so a newly linked card or a new epic shows at the next reread, every two minutes, or when the tab regains focus.
+
+## Agents at work (optional)
+
+Goals can show live agents if a compatible presence plugin is installed and the setting is on. A workspace admin turns on **Show agents at work** in the plugin's settings (**Settings → Workspace → Plugins**). It is off by default, and while it is off Goals reads nothing for it and the page is unchanged.
+
+When it is on, Now shows a strip beside the goals: each agent under the goal it works on, with its last heartbeat and where its card stands, a short ticker of what changed while the page is open, and a marker on each card an agent holds. The page reads the agents from `GET /api/plugins/agents/workspaces/<workspaceId>/presence`, which answers `{ "agents": [...] }`, each with `agent`, `state` (`working`, `reviewing` or `waiting`), `card` and `updatedAt`. If no plugin answers that route, nothing shows, and the page asks again once a minute.
 
 ## Requirements
 

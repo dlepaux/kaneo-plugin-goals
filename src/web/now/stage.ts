@@ -23,6 +23,11 @@ export type StageToken = {
   dim: boolean;
   // The task this subtask sits under (now.ts tokensOf), or null.
   parentId: string | null;
+  // The agents holding the card (crew.ts), as their two-letter marks: always
+  // empty without the Agents plugin.
+  agents: readonly { mark: string; state: string }[];
+  // "Held by …" for the card's name and tooltip, or null.
+  heldBy: string | null;
 };
 
 export type StageHandlers = {
@@ -125,9 +130,12 @@ function layout(
 
 function fillLabel(rec: Rec): void {
   const t = rec.token;
-  const key = `${t.ticket}|${t.title}|${t.since}|${t.deep}|${t.color}`;
+  const key = `${t.ticket}|${t.title}|${t.since}|${t.deep}|${t.color}|${t.heldBy}|${JSON.stringify(t.agents)}`;
   if (rec.labelKey === key) return;
   rec.labelKey = key;
+  // A dot an agent holds wears a ring; a card shows the agents' marks.
+  rec.el.toggleAttribute("data-held", t.agents.length > 0);
+  if (rec.state === "active") rec.el.setAttribute("aria-label", nameOf(t));
   rec.el.style.setProperty("--kpg-board", t.color);
   const pulse = document.createElement("span");
   pulse.className = "kpg-tok-pulse";
@@ -144,7 +152,24 @@ function fillLabel(rec: Rec): void {
     since.textContent = t.since;
     parts.push(since);
   }
+  if (t.agents.length > 0) {
+    const marks = document.createElement("span");
+    marks.className = "kpg-held";
+    for (const agent of t.agents) {
+      const mark = document.createElement("span");
+      mark.className = "kpg-agent-mark";
+      mark.dataset.state = agent.state;
+      mark.textContent = agent.mark;
+      marks.appendChild(mark);
+    }
+    parts.push(marks);
+  }
   rec.label.replaceChildren(...parts);
+}
+
+function nameOf(t: StageToken): string {
+  const name = `${t.ticket} ${t.title}`;
+  return t.heldBy ? `${name}, ${t.heldBy}` : name;
 }
 
 function setBox(rec: Rec, box: Box, state: CardState): void {
@@ -158,7 +183,7 @@ function setBox(rec: Rec, box: Box, state: CardState): void {
   // of the goal, and the All goals view lists every card as text.
   el.tabIndex = state === "active" ? 0 : -1;
   el.setAttribute("role", state === "active" ? "button" : "presentation");
-  el.setAttribute("aria-label", state === "active" ? `${rec.token.ticket} ${rec.token.title}` : "");
+  el.setAttribute("aria-label", state === "active" ? nameOf(rec.token) : "");
   rec.box = box;
   rec.state = state;
 }

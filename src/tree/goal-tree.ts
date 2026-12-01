@@ -3,6 +3,8 @@
 // Pure functions over plain data, so the shape of the tree is tested without
 // Kaneo. The page loads cards and relations (load-goals.ts) and hands them here.
 
+import { isInFlight } from "./in-flight.js";
+
 export type CardSummary = {
   id: string;
   title: string;
@@ -30,17 +32,9 @@ export type GoalNode = {
   // Children before any filtering, so a view that hides the done ones can
   // still tell "all done" from "nothing linked yet".
   childCount: number;
-  // The card or one of its descendants sits in a work-in-progress column.
+  // The card or one of its descendants sits in an in-flight column (in-flight.ts).
   active: boolean;
 };
-
-// Kaneo has no notion of a work-in-progress column: a board names its own
-// "doing", or keeps Kaneo's default "in-progress".
-const ACTIVE_STATUSES = new Set(["doing", "in-progress"]);
-
-export function isActiveStatus(status: string): boolean {
-  return ACTIVE_STATUSES.has(status.trim().toLowerCase());
-}
 
 // Kaneo stores a subtask link with the parent as its source.
 export function subtaskChildIds(parentId: string, relations: Relation[]): string[] {
@@ -98,7 +92,7 @@ function buildNode(id: string, input: TreeInput, depth: number, path: ReadonlySe
       : (input.childIds.get(id) ?? [])
           .map((childId) => buildNode(childId, input, depth + 1, nextPath))
           .filter((node): node is GoalNode => node !== null);
-  const active = isActiveStatus(card.status) || children.some((child) => child.active);
+  const active = isInFlight(card.status) || children.some((child) => child.active);
   return { card, children, progress: progressOf(card, children), childCount: children.length, active };
 }
 
@@ -160,7 +154,7 @@ export type CardState = "done" | "active" | "open";
 
 export function stateOf(card: CardSummary): CardState {
   if (card.isCompleted) return "done";
-  return isActiveStatus(card.status) ? "active" : "open";
+  return isInFlight(card.status) ? "active" : "open";
 }
 
 // Every card below the epic, at any depth, each once (a card serving two

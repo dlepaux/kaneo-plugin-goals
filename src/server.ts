@@ -3,6 +3,7 @@
 // the Goals page follows changes as they happen (activity-log.ts).
 import { defineServer } from "@kaneo/plugin-sdk/server";
 import plugin from "./index.js";
+import { settings } from "./settings.js";
 import {
   type ActivityLog,
   activityOf,
@@ -17,6 +18,7 @@ import { createAccessReader, visibleTo } from "./server/project-access.js";
 const LOG_KEY = "activity";
 
 export default defineServer(plugin, {
+  settings,
   setup(kaneo) {
     // Kaneo runs one API process, so each log is read from storage once and
     // then held here; every write chains on the one before it, so two events

@@ -1,12 +1,14 @@
 import { useOpenTask, useT, useToast } from "@kaneo/plugin-sdk/web";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ActivityEvent } from "../../server/activity-log.js";
-import { type CardSummary, type GoalNode, ticketOf } from "../../tree/goal-tree.js";
-import { cardsIn, type Day, dayOf, finalStatuses, type NowGoal, nowView } from "../../tree/now.js";
+import { type CardSummary, type GoalNode, stateOf, ticketOf } from "../../tree/goal-tree.js";
+import { cardsIn, type Day, dayOf, finalStatuses, type NowGoal, nowView, starts } from "../../tree/now.js";
 import type { Lookup } from "../goals-board.js";
 import { SprintChips } from "../marks.js";
 import { boardColor, boardVar } from "../board-color.js";
+import { AgentsStrip, HeldMarks, holdersNamed } from "./agents-strip.js";
 import { Count, Presence } from "./animated.js";
+import { type Agent, groupCrew, holders, markOf, type Where } from "./crew.js";
 import { usePresence } from "./presence.js";
 import { COLUMNS, createStage, type Stage, type StageToken } from "./stage.js";
 import type { Activity } from "./use-activity.js";
@@ -71,6 +73,19 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
   const day = dayOf(activity.events, finalStatuses(goals), useToday());
   const shown = cardsIn([...view.now, ...view.next]);
   const [hover] = useState(createHoverStore);
+  const listed = [...view.now, ...view.next];
+  // With the setting off, or no plugin reporting agents, the crew is absent:
+  // no strip, no marker.
+  const crew = activity.crew.status === "absent" ? null : activity.crew;
+  const held = holders(crew?.agents ?? []);
+  const where = whereIn(listed);
+  // The agent whose row the reader points at, by name: its goal is outlined
+  // among the tracks for as long as the agent is listed and holds a card
+  // under it, so an agent leaving takes the outline with it.
+  const [pointed, setPointed] = useState<string | null>(null);
+  const unpoint = useCallback((agent: string) => setPointed((p) => (p === agent ? null : p)), []);
+  const pointedAt = pointed === null ? undefined : crew?.agents.find((a) => a.name === pointed);
+  const lit = pointedAt?.card ? (where.get(pointedAt.card.taskId)?.goalId ?? null) : null;
 
   // What the page showed first stays still; what arrives after it animates.
   const ready = useRef(false);
@@ -133,6 +148,8 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
           >
             <Track
               now={entry.item}
+              held={held}
+              lit={lit === entry.key}
               day={day}
               focus={focus}
               lookup={lookup}
@@ -151,13 +168,38 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
           <div className="kpg-queue">
             {rows.map((entry) => (
               <Presence key={entry.key} leaving={entry.leaving} appear={appear} onExited={() => dropRow(entry.key)}>
-                <QueueRow next={entry.item} lookup={lookup} onSelect={onSelect} />
+                <QueueRow
+                  next={entry.item}
+                  held={held.get(entry.key)}
+                  lit={lit === entry.key}
+                  lookup={lookup}
+                  onSelect={onSelect}
+                />
               </Presence>
             ))}
           </div>
         )}
       </div>
-      <Feed events={activity.events} shown={shown} lookup={lookup} ready={appear} />
+      <div className="kpg-now-side">
+        {crew && (
+          <AgentsStrip
+            crew={crew}
+            groups={groupCrew(
+              crew.agents,
+              listed.map((g) => ({
+                id: g.goal.card.id,
+                ticket: ticketOf(g.goal.card, lookup.slugOf),
+                title: g.goal.card.title,
+              })),
+              (id) => where.get(id),
+            )}
+            whereOf={(id) => where.get(id)}
+            onPoint={setPointed}
+            onUnpoint={unpoint}
+          />
+        )}
+        <Feed events={activity.events} shown={shown} lookup={lookup} ready={appear} />
+      </div>
       <Tooltip store={hover} />
     </div>
   );
@@ -183,11 +225,25 @@ function Kpi({ value, label }: { value: number; label: string }) {
   );
 }
 
+// Where each listed card stands, by task id: the goal it is under (a goal is
+// under itself) and its column, for the strip's groups and pips.
+function whereIn(goals: readonly NowGoal[]): Map<string, Where> {
+  const where = new Map<string, Where>();
+  for (const g of goals) {
+    const goalId = g.goal.card.id;
+    if (!where.has(goalId)) where.set(goalId, { goalId, state: stateOf(g.goal.card) });
+    for (const tok of g.tokens) if (!where.has(tok.card.id)) where.set(tok.card.id, { goalId, state: tok.state });
+  }
+  return where;
+}
+
 const RADIUS = 18;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 type TrackProps = {
   now: NowGoal;
+  held: ReadonlyMap<string, readonly Agent[]>;
+  lit: boolean;
   day: Day;
   focus: string | null;
   lookup: Lookup;
@@ -196,7 +252,7 @@ type TrackProps = {
   onHover: (hover: Hover) => void;
 };
 
-function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackProps) {
+function Track({ now, held, lit, day, focus, lookup, sprints, onSelect, onHover }: TrackProps) {
   const t = useT();
   const openTask = useOpenTask();
   const layer = useRef<HTMLDivElement>(null);
@@ -213,6 +269,7 @@ function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackPro
   const doneToday = now.tokens.filter((tok) => day.done.has(tok.card.id)).length;
   const tokens: StageToken[] = now.tokens.map((tok) => {
     const since = day.since.get(tok.card.id);
+    const agents = held.get(tok.card.id) ?? [];
     return {
       id: tok.card.id,
       state: tok.state,
@@ -223,6 +280,8 @@ function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackPro
       parentId: tok.parentId,
       since: tok.state === "active" && since ? t("now.since", { time: clock(since) }) : null,
       dim: focus !== null && tok.card.projectId !== focus,
+      agents: agents.map((a) => ({ mark: markOf(a.name), state: a.state })),
+      heldBy: agents.length === 0 ? null : t("agents.heldBy", { agents: holdersNamed(agents, t) }),
     };
   });
   const signature = JSON.stringify(tokens);
@@ -254,7 +313,7 @@ function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackPro
 
   const ticket = ticketOf(goal.card, lookup.slugOf);
   return (
-    <section className="kpg-track">
+    <section className="kpg-track" data-lit={lit || undefined}>
       <header className="kpg-track-head">
         <svg ref={ring} className="kpg-ring" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
           <circle cx="23" cy="23" r={RADIUS} className="kpg-ring-bg" />
@@ -284,6 +343,7 @@ function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackPro
             >
               {goal.card.title}
             </button>
+            <HeldMarks agents={held.get(goal.card.id)} />
             <SprintChips sprints={sprints} slugOf={lookup.slugOf} />
           </div>
           <p className="kpg-track-meta">
@@ -320,18 +380,34 @@ function Track({ now, day, focus, lookup, sprints, onSelect, onHover }: TrackPro
   );
 }
 
-function QueueRow({ next, lookup, onSelect }: { next: NowGoal; lookup: Lookup; onSelect: (goalId: string) => void }) {
+type QueueRowProps = {
+  next: NowGoal;
+  held: readonly Agent[] | undefined;
+  lit: boolean;
+  lookup: Lookup;
+  onSelect: (goalId: string) => void;
+};
+
+function QueueRow({ next, held, lit, lookup, onSelect }: QueueRowProps) {
   const { goal, tally } = next;
   const total = tally.done + tally.active + tally.open;
   const ticket = ticketOf(goal.card, lookup.slugOf);
   return (
-    <div className="kpg-queue-row">
+    <div className="kpg-queue-row" data-lit={lit || undefined}>
       <span className="kpg-ticket kpg-ticket-board" style={boardVar(boardColor(lookup.slugOf(goal.card.projectId)))}>
         {ticket}
       </span>
-      <button type="button" className="kpg-epic-title" data-goal={goal.card.id} onClick={() => onSelect(goal.card.id)}>
-        {goal.card.title}
-      </button>
+      <span className="kpg-queue-name">
+        <button
+          type="button"
+          className="kpg-epic-title"
+          data-goal={goal.card.id}
+          onClick={() => onSelect(goal.card.id)}
+        >
+          {goal.card.title}
+        </button>
+        <HeldMarks agents={held} />
+      </span>
       <span className="kpg-bar" aria-hidden="true">
         <span
           className="kpg-bar-fill kpg-bar-done"
@@ -416,7 +492,7 @@ function Feed({
 function feedKind(e: ActivityEvent): string {
   if (e.kind !== "status") return e.kind;
   if (e.to === "done") return "done";
-  return e.to === "doing" || e.to === "in-progress" ? "started" : "status";
+  return starts(e) ? "started" : "status";
 }
 
 // "in-progress" → "In progress": the column slug as the board names it.
@@ -459,6 +535,7 @@ function Tooltip({ store }: { store: HoverStore }) {
       <div className="kpg-tip-meta">
         {t(`now.col.${token.state}`)}
         {token.since ? ` · ${token.since}` : ""}
+        {token.heldBy ? ` · ${token.heldBy}` : ""}
       </div>
     </div>
   );

@@ -4,16 +4,8 @@
 // draws what these return.
 
 import type { ActivityEvent } from "../server/activity-log.js";
-import {
-  type CardState,
-  type CardSummary,
-  focusOn,
-  type GoalNode,
-  isActiveStatus,
-  stateOf,
-  type Tally,
-  tallyOf,
-} from "./goal-tree.js";
+import { type CardState, type CardSummary, focusOn, type GoalNode, stateOf, type Tally, tallyOf } from "./goal-tree.js";
+import { entersFlight } from "./in-flight.js";
 
 export type Token = {
   card: CardSummary;
@@ -124,16 +116,17 @@ export function closes(event: ActivityEvent, finals: ReadonlySet<string>): boole
   return finals.has(`${event.projectId}:${event.to}`) || event.to === "done";
 }
 
+// A card starting: its status moving into flight from outside it.
 export function starts(event: ActivityEvent): boolean {
-  return event.kind === "status" && event.to !== null && isActiveStatus(event.to);
+  return event.kind === "status" && entersFlight(event.from, event.to);
 }
 
 export type Day = {
-  // Cards that entered a work-in-progress column today, each once.
+  // Cards that went into flight today, each once.
   started: Set<string>;
   // Cards that reached a final column today, each once.
   done: Set<string>;
-  // When each card last entered a work-in-progress column, as an ISO time.
+  // When each card last went into flight, as an ISO time.
   since: Map<string, string>;
 };
 

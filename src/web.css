@@ -891,12 +891,22 @@
   background: var(--success);
 }
 
-.kpg-feed {
+/* The side column: the agents (when the Agents plugin answers) over the
+   activity feed, held in view while the tracks scroll. */
+.kpg-now-side {
   position: sticky;
   top: 1rem;
   display: flex;
   flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
   max-height: calc(100vh - 2rem);
+}
+
+.kpg-feed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   padding: 0.9rem 0.9rem 0.5rem;
   border: 1px solid var(--border);
@@ -974,6 +984,314 @@
   white-space: nowrap;
 }
 
+/* The agents strip */
+
+.kpg-crew {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 50vh;
+  min-height: 0;
+  padding: 0.9rem 0.9rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.kpg-crew[data-off] .kpg-crew-list {
+  opacity: 0.55;
+}
+
+.kpg-crew-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.4rem 0 0.5rem;
+}
+
+.kpg-crew-count {
+  padding: 0.05rem 0.5rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpg-crew-count[data-warn] {
+  background: color-mix(in oklab, var(--warning) 18%, transparent);
+  color: var(--foreground);
+}
+
+.kpg-crew-list {
+  min-height: 0;
+  margin: 0 -0.9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.kpg-crew-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0.5rem 0 0.15rem;
+  padding: 0 0.9rem;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.kpg-crew-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpg-crew-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpg-crew-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: 0.1rem 0.5rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.35rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.kpg-crew-row {
+  cursor: pointer;
+}
+
+button.kpg-crew-row:hover {
+  background: var(--muted);
+}
+
+.kpg-crew-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.kpg-crew-row > .kpg-agent-mark {
+  grid-row: span 2;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.6rem;
+}
+
+.kpg-crew-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpg-crew-by {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.kpg-crew-beat {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The heartbeat: a dot that beats while the agent reports, still once silent. */
+.kpg-crew-beat::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 0.3rem;
+  border-radius: 9999px;
+  background: var(--success);
+  vertical-align: 0.05rem;
+  animation: kpg-heartbeat 1.6s ease-in-out infinite;
+}
+
+.kpg-crew-beat[data-silent] {
+  color: var(--foreground);
+}
+
+.kpg-crew-beat[data-silent]::before {
+  background: var(--warning);
+  animation: none;
+}
+
+@keyframes kpg-heartbeat {
+  0%,
+  30%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.6);
+  }
+}
+
+.kpg-crew-what {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where the held card stands: Not started, In progress, Done. */
+.kpg-crew-pips {
+  display: flex;
+  gap: 3px;
+  justify-self: end;
+}
+
+.kpg-crew-pips > span {
+  width: 0.75rem;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.kpg-crew-pips > span[data-on] {
+  background: var(--muted-foreground);
+}
+
+.kpg-crew-pips > span[data-cur] {
+  background: var(--kpg-agent-state);
+}
+
+.kpg-crew-ticker {
+  margin-top: 0.4rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+}
+
+.kpg-crew-ticker > .kpg-note {
+  font-size: 0.72rem;
+}
+
+.kpg-crew-blip {
+  margin: 0;
+  overflow: hidden;
+  padding: 0.1rem 0;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpg-crew-blip:first-child {
+  color: var(--foreground);
+}
+
+.kpg-crew-blip time {
+  margin-inline-end: 0.3rem;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.6875rem;
+}
+
+/* An agent's two-letter mark, ringed in the colour of its state, and shaped
+   by it too, for a reader who cannot tell the colours apart: a solid round
+   ring while working, a square one while reviewing, a dashed one while
+   waiting. */
+.kpg-agent-mark,
+.kpg-crew-row {
+  --kpg-agent-state: var(--success);
+}
+
+[data-state="reviewing"].kpg-agent-mark,
+[data-state="reviewing"].kpg-crew-row {
+  --kpg-agent-state: var(--primary);
+}
+
+[data-state="waiting"].kpg-agent-mark,
+[data-state="waiting"].kpg-crew-row {
+  --kpg-agent-state: var(--warning);
+}
+
+.kpg-agent-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  outline: 1.5px solid var(--kpg-agent-state);
+  outline-offset: 1.5px;
+  color: var(--foreground);
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.kpg-agent-mark[data-state="reviewing"] {
+  border-radius: 0.2rem;
+}
+
+.kpg-agent-mark[data-state="waiting"] {
+  outline-style: dashed;
+}
+
+.kpg-held {
+  display: inline-flex;
+  flex: none;
+  gap: 0.4rem;
+  padding-inline: 0.2rem;
+}
+
+.kpg-tok-label .kpg-held {
+  margin-left: auto;
+}
+
+.kpg-tok-since + .kpg-held {
+  margin-left: 0.2rem;
+}
+
+/* A card shown as a dot that an agent holds. */
+.kpg-tok-dot[data-held] {
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+
+.kpg-track[data-lit],
+.kpg-queue-row[data-lit] {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.kpg-queue-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.kpg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .kpg-tip {
   position: fixed;
   z-index: 50;
@@ -1000,9 +1318,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .kpg-feed {
+  .kpg-now-side {
     position: static;
     max-height: none;
+  }
+
+  .kpg-crew {
+    max-height: 24rem;
   }
 }
 
@@ -1029,7 +1351,8 @@
   }
 
   .kpg-live-dot,
-  .kpg-tok-pulse {
+  .kpg-tok-pulse,
+  .kpg-crew-beat::before {
     animation: none;
   }
 }
