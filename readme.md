@@ -15,7 +15,7 @@ A Goals page for [Kaneo](https://github.com/usekaneo/kaneo): your epics, the car
 
 - An **epic** is any card with the label `epic`.
 - A card **serves** an epic when it is linked to it as a subtask (the epic is the parent). Subtasks of those cards show one level further down.
-- A card is **in progress** when its column's slug is `doing` or `in-progress`.
+- A card is **in progress** when its column's slug is `doing`, `in-progress` or `review`.
 - **Sprints** are optional. If the workspace has a board with the slug `SPR`, holding one card per sprint, a card linked `related` to an open sprint card puts its epic in that sprint, and the epic shows the sprint as a chip.
 
 ## Live updates

@@ -2,7 +2,7 @@ import { useOpenTask, useT, useToast } from "@kaneo/plugin-sdk/web";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ActivityEvent } from "../../server/activity-log.js";
 import { type CardSummary, type GoalNode, ticketOf } from "../../tree/goal-tree.js";
-import { cardsIn, type Day, dayOf, finalStatuses, type NowGoal, nowView } from "../../tree/now.js";
+import { cardsIn, type Day, dayOf, finalStatuses, type NowGoal, nowView, starts } from "../../tree/now.js";
 import type { Lookup } from "../goals-board.js";
 import { SprintChips } from "../marks.js";
 import { boardColor, boardVar } from "../board-color.js";
@@ -416,7 +416,7 @@ function Feed({
 function feedKind(e: ActivityEvent): string {
   if (e.kind !== "status") return e.kind;
   if (e.to === "done") return "done";
-  return e.to === "doing" || e.to === "in-progress" ? "started" : "status";
+  return starts(e) ? "started" : "status";
 }
 
 // "in-progress" → "In progress": the column slug as the board names it.

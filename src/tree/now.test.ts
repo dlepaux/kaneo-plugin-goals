@@ -154,6 +154,11 @@ describe("closes and starts", () => {
     expect(starts(event({ kind: "created", to: "doing" }))).toBe(false);
     expect(starts(event({ to: "in-progress" }))).toBe(true);
   });
+
+  it("starts a card once, when it goes into flight, not as it moves on to review", () => {
+    expect(starts(event({ from: "to-do", to: "review" }))).toBe(true);
+    expect(starts(event({ from: "doing", to: "review" }))).toBe(false);
+  });
 });
 
 describe("dayOf", () => {
@@ -176,6 +181,19 @@ describe("dayOf", () => {
     expect([...day.done]).toEqual(["b"]);
     expect(day.since.get("a")).toBe("2026-11-30T22:00:00.000Z");
     expect(day.since.get("b")).toBe("2026-12-01T10:00:00.000Z");
+  });
+
+  it("keeps a card's start, and yesterday's start out of today, as it moves on to review", () => {
+    const day = dayOf(
+      [
+        event({ taskId: "a", at: "2026-11-30T22:00:00.000Z" }),
+        event({ taskId: "a", at: "2026-12-01T09:00:00.000Z", from: "doing", to: "review" }),
+      ],
+      finals,
+      midnight,
+    );
+    expect([...day.started]).toEqual([]);
+    expect(day.since.get("a")).toBe("2026-11-30T22:00:00.000Z");
   });
 });
 

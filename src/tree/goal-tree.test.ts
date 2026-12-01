@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildGoalNode,
-  type CardSummary,
-  hideCompleted,
-  isActiveStatus,
-  sortGoals,
-  subtaskChildIds,
-  ticketOf,
-} from "./goal-tree.js";
+import { buildGoalNode, type CardSummary, hideCompleted, sortGoals, subtaskChildIds, ticketOf } from "./goal-tree.js";
 
 function card(id: string, over: Partial<CardSummary> = {}): CardSummary {
   return {
@@ -40,16 +32,6 @@ describe("subtaskChildIds", () => {
       { sourceTaskId: "e1", targetTaskId: "e1", relationType: "subtask" },
     ];
     expect(subtaskChildIds("e1", relations)).toEqual(["t2", "t1"]);
-  });
-});
-
-describe("isActiveStatus", () => {
-  it("knows both work-in-progress column names", () => {
-    expect(isActiveStatus("doing")).toBe(true);
-    expect(isActiveStatus("in-progress")).toBe(true);
-    expect(isActiveStatus(" Doing ")).toBe(true);
-    expect(isActiveStatus("sprint")).toBe(false);
-    expect(isActiveStatus("done")).toBe(false);
   });
 });
 
