@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/dlepaux/kaneo-plugin-goals/compare/v1.0.0...v1.1.0) (2026-12-01)
+
+### Features
+
+* publish to npm, so kaneo plugin add can install it ([2ffd3b1](https://github.com/dlepaux/kaneo-plugin-goals/commit/2ffd3b1a9a0576b045db5c4b3dc2400c09d92a4e))
+
 ## 1.0.0 (2026-12-01)
 
 ### Features
