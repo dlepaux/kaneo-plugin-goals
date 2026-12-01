@@ -1,0 +1,57 @@
+{
+  "name": "kaneo-plugin-goals",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Goals page for Kaneo: epics, their tasks and subtasks, across every board",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dlepaux/kaneo-plugin-goals.git"
+  },
+  "type": "module",
+  "keywords": [
+    "kaneo-plugin"
+  ],
+  "engines": {
+    "kaneo": ">=2.50.0 <3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./web": "./dist/web/index.js",
+    "./server": "./dist/server.js"
+  },
+  "kaneo": {
+    "id": "goals",
+    "name": "Goals"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "kaneo-plugin build",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@kaneo/plugin-sdk": "file:vendor/kaneo-plugin-sdk-0.1.0-f739802.tgz",
+    "@tanstack/react-query": "^5.108.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "happy-dom": "^21.0.4",
+    "hono": "^4.13.23",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.1",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

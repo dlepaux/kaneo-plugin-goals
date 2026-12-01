@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-hooks", "unicorn", "import", "vitest"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "typescript/no-explicit-any": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    // React 17+ JSX transform: no React import needed.
+    "react/react-in-jsx-scope": "off",
+    // A React Compiler rule, and the plugin is not compiled by it. The three
+    // render-time reads left are deliberate and commented where they are: the
+    // first-paint flag, the feed's grow-only name cache, and usePresence's
+    // last committed list. Latest-callback refs use useEffectEvent instead.
+    "react/refs": "off",
+    // Types are inferred from each mock's implementation.
+    "vitest/require-mock-type-parameters": "off"
+  },
+  "ignorePatterns": ["dist", "node_modules", "vendor"]
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+
+# The global gitignore drops vendor/; this one holds the Kaneo plugin SDK until npm has it.
+!vendor/

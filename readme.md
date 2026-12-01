@@ -1,0 +1,68 @@
+# kaneo-plugin-goals
+
+A Goals page for [Kaneo](https://github.com/usekaneo/kaneo): your epics, the cards that serve them and their subtasks, across every board of a workspace, in one place.
+
+- **Now** shows what is moving: the goals in a sprint or with a card in progress, each with its cards Not started, In progress and Done, then every other open goal under Up next. Cards move as they change.
+- **All** shows every goal as a tree, with its progress.
+- Focus on one board to see the goals it serves, including epics on other boards that one of its cards works toward. Each board also gets a Goals tab, already focused on it.
+- Done work can be hidden. The page remembers your view, focus and filter per workspace.
+
+## How it reads your boards
+
+- An **epic** is any card with the label `epic`.
+- A card **serves** an epic when it is linked to it as a subtask (the epic is the parent). Subtasks of those cards show one level further down.
+- A card is **in progress** when its column's slug is `doing` or `in-progress`.
+- **Sprints** are optional. If the workspace has a board with the slug `SPR`, holding one card per sprint, a card linked `related` to an open sprint card puts its epic in that sprint, and the epic shows the sprint as a chip.
+
+## Live updates
+
+The plugin's server part records the card changes Kaneo reports (created, status, title, moved, deleted) in a short activity log per workspace, kept in Kaneo's plugin storage. The page reads that log and rereads the goal tree when a card it shows changes. Kaneo does not report links or labels yet, so a newly linked card or a new epic shows at the next reread, every two minutes, or when the tab regains focus.
+
+## Requirements
+
+Kaneo with its plugin system. No release includes it yet (v2.50.0 does not), so you need a nightly image from the end of November 2026 or later. This plugin is built and tested against `ghcr.io/usekaneo/kaneo:nightly-f739802`.
+
+## Install
+
+The plugin is not on npm yet, so you build it from this repository. You need Node.js 24 and npm.
+
+```sh
+npm ci
+npm run build
+```
+
+Then either:
+
+- **Your own Kaneo folder.** Follow Kaneo's [plugin guide](https://kaneo.app/docs/core/plugins) for the folder Kaneo reads at `/kaneo`. Copy this repository's `package.json` and `dist/` into `node_modules/kaneo-plugin-goals` inside that folder, and add the plugin to your config:
+
+  ```js
+  // kaneo.config.mjs
+  import { defineConfig } from "@kaneo/config";
+  import goals from "kaneo-plugin-goals";
+
+  export default defineConfig({
+    plugins: [goals()],
+  });
+  ```
+
+- **A Kaneo image with the plugin inside.** The [`Dockerfile`](Dockerfile) builds the plugin and adds it to Kaneo's own image with the config in [`deploy/`](deploy). Set the `KANEO_VERSION` and `KANEO_DIGEST` build arguments to the Kaneo you run.
+
+Restart Kaneo, then a workspace admin enables Goals in **Settings → Workspace → Plugins**.
+
+## Development
+
+```sh
+npm ci
+npm test               # Vitest
+npm run typecheck
+npm run lint           # oxlint
+npm run format:check   # Prettier
+```
+
+`scripts/seed-local.mjs` fills a local Kaneo dev instance with three boards and a few goals to look at. It refuses any API that is not on localhost.
+
+`@kaneo/plugin-sdk` is not on npm yet either: `vendor/` holds a build of it from Kaneo's repository (MIT).
+
+## License
+
+[MIT](license.md)
