@@ -1,6 +1,6 @@
 {
   "name": "kaneo-plugin-goals",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A Goals page for Kaneo: epics, their tasks and subtasks, across every board",
   "license": "MIT",
