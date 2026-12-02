@@ -2,14 +2,13 @@
 // The page as a reader meets it: what it says, where focus goes, what a
 // screen reader is told.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
 import type { GoalsData } from "../tree/load-goals.js";
 import { GoalsBoard } from "./goals-board.js";
 import { TICKER_SIZE } from "./now/crew.js";
+import stylesheet from "../web.css?raw";
 import { apiOf, type HostSettings, installHost, withQueries } from "./test-host.js";
 
 const card = (id: string, title: string, status: string, isCompleted = false, projectId = "p"): CardSummary => ({
@@ -456,7 +455,7 @@ describe("the agents strip", () => {
   // widens the page, which then scrolls sideways.
   it("keeps the words only a screen reader hears inside the line they end", async () => {
     const style = document.createElement("style");
-    style.textContent = readFileSync(fileURLToPath(import.meta.resolve("../web.css")), "utf8");
+    style.textContent = stylesheet;
     document.head.appendChild(style);
     try {
       await page(data([shipping]), { settings: on(), kaneo: answering(onTracks) });

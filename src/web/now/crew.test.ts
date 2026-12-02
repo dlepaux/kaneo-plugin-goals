@@ -215,7 +215,8 @@ describe("sessions that share a name", () => {
     const keys = crew.ticker.map((b) => b.key);
     expect(crew.ticker).toHaveLength(TICKER_SIZE);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(crew.ticker.map((b) => b.at)).toEqual([...crew.ticker.map((b) => b.at)].sort((a, b) => b - a));
+    const times = crew.ticker.map((b) => b.at);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 });
 
