@@ -2,6 +2,8 @@
 // The page as a reader meets it: what it says, where focus goes, what a
 // screen reader is told.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
@@ -447,6 +449,32 @@ describe("the agents strip", () => {
     // React's own word for what drew the live ticker out of order.
     expect(errors.mock.calls.filter(([message]) => String(message).includes("same key"))).toEqual([]);
     errors.mockRestore();
+  });
+
+  // A screen-reader-only text is taken out of the flow at the end of a line
+  // that may run far past its box: anchored anywhere above that box, it
+  // widens the page, which then scrolls sideways.
+  it("keeps the words only a screen reader hears inside the line they end", async () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(fileURLToPath(import.meta.resolve("../web.css")), "utf8");
+    document.head.appendChild(style);
+    try {
+      await page(data([shipping]), { settings: on(), kaneo: answering(onTracks) });
+      const hidden = [...document.querySelectorAll<HTMLElement>(".kpg-sr")];
+      expect(hidden.length).toBeGreaterThan(0);
+      for (const el of hidden) {
+        expect(getComputedStyle(el).position).toBe("absolute");
+        // happy-dom answers "" for a position no rule sets: static.
+        const placed = (box: HTMLElement) => !["", "static"].includes(getComputedStyle(box).position);
+        let anchor = el.parentElement;
+        while (anchor && !placed(anchor)) anchor = anchor.parentElement;
+        // Its containing block clips it, and is the line itself.
+        expect(anchor).toBe(el.parentElement);
+        expect(getComputedStyle(anchor as HTMLElement).overflow).toBe("hidden");
+      }
+    } finally {
+      style.remove();
+    }
   });
 
   it("drops the outline on a goal when the agent pointed at leaves", async () => {
