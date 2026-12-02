@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/dlepaux/kaneo-plugin-goals/compare/v1.2.0...v1.2.1) (2026-12-02)
+
+### Bug Fixes
+
+* keep the Goals page within the window, and tell agents apart by session ([#6](https://github.com/dlepaux/kaneo-plugin-goals/issues/6)) ([f0e308c](https://github.com/dlepaux/kaneo-plugin-goals/commit/f0e308c8b6506175a6d4fb3fc3d74af2923ab6a9))
+
 ## [1.2.0](https://github.com/dlepaux/kaneo-plugin-goals/compare/v1.1.0...v1.2.0) (2026-12-01)
 
 ### Features
