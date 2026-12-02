@@ -20,8 +20,11 @@ import {
 const held = (ticket: string, taskId = ticket.toLowerCase()) => ({ ticket, taskId, projectId: "p", title: ticket });
 
 function agent(name: string, over: Partial<Agent> = {}): Agent {
+  const session = over.session ?? null;
   return {
+    id: session === null ? name : `${name}:${session}`,
     name,
+    session,
     state: "working",
     card: held("A-1"),
     parent: null,
@@ -63,7 +66,29 @@ describe("parsePresence", () => {
   it("takes an answer without the optional fields", () => {
     const { parent: _p, spawnedBy: _s, ...bare } = wire("alpha", { card: null });
     expect(parsePresence({ agents: [bare] })).toEqual([
-      { name: "alpha", state: "working", card: null, parent: null, spawnedBy: null, updatedAt: bare.updatedAt },
+      {
+        id: "alpha",
+        name: "alpha",
+        session: null,
+        state: "working",
+        card: null,
+        parent: null,
+        spawnedBy: null,
+        updatedAt: bare.updatedAt,
+      },
+    ]);
+  });
+
+  // Sessions that name no role report their workspace's name, so several
+  // share it: the session tells them apart, as the Agents plugin does.
+  it("keeps the sessions of one name apart, each with its own id", () => {
+    const agents = parsePresence({
+      agents: [wire("claude-homelab", { session: "s2" }), wire("claude-homelab", { session: "s1" }), wire("solo")],
+    });
+    expect(agents?.map((a) => [a.id, a.name, a.session])).toEqual([
+      ["claude-homelab:s1", "claude-homelab", "s1"],
+      ["claude-homelab:s2", "claude-homelab", "s2"],
+      ["solo", "solo", null],
     ]);
   });
 
@@ -159,6 +184,38 @@ describe("changes", () => {
       ["joined", "new", null],
       ["left", "go", "A-1"],
     ]);
+  });
+});
+
+describe("sessions that share a name", () => {
+  const at = Date.parse("2026-12-01T10:00:30.000Z");
+  const one = (state: Agent["state"], beat = "10:00:00") =>
+    agent("claude-homelab", { session: "s1", state, card: null, updatedAt: `2026-12-01T${beat}.000Z` });
+  const two = (state: Agent["state"], beat = "10:00:00") =>
+    agent("claude-homelab", { session: "s2", state, card: null, updatedAt: `2026-12-01T${beat}.000Z` });
+
+  it("are no news when only their beats change", () => {
+    expect(
+      changes([one("working"), two("waiting")], [one("working", "10:01:00"), two("waiting", "10:01:00")], 5),
+    ).toEqual([]);
+  });
+
+  it("put only the session that changed on the ticker", () => {
+    const blips = changes([one("working"), two("waiting")], [one("working"), two("working")], 5);
+    expect(blips.map((b) => [b.kind, b.agent, b.state])).toEqual([["state", "claude-homelab", "working"]]);
+  });
+
+  it("give each line of the ticker its own key, newest first, within its size", () => {
+    let crew = nextCrew(NO_CREW, { ok: true, agents: [one("working"), two("waiting")] }, at);
+    for (let i = 1; i <= TICKER_SIZE + 3; i += 1) {
+      const flip = i % 2 === 0;
+      const agents = [one(flip ? "working" : "waiting"), two(flip ? "waiting" : "working")];
+      crew = nextCrew(crew, { ok: true, agents }, at + i * 4_000);
+    }
+    const keys = crew.ticker.map((b) => b.key);
+    expect(crew.ticker).toHaveLength(TICKER_SIZE);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(crew.ticker.map((b) => b.at)).toEqual([...crew.ticker.map((b) => b.at)].sort((a, b) => b - a));
   });
 });
 

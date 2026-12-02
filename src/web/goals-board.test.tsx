@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
 import type { GoalsData } from "../tree/load-goals.js";
 import { GoalsBoard } from "./goals-board.js";
+import { TICKER_SIZE } from "./now/crew.js";
 import { apiOf, type HostSettings, installHost, withQueries } from "./test-host.js";
 
 const card = (id: string, title: string, status: string, isCompleted = false, projectId = "p"): CardSummary => ({
@@ -409,6 +410,43 @@ describe("the agents strip", () => {
     expect(strip()?.textContent).not.toContain("Not followed right now");
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(strip()?.textContent).toContain("Not followed right now");
+  });
+
+  // Sessions that name no role all report their workspace's name.
+  it("keeps sessions that share a name apart, and the ticker to its size, newest first", async () => {
+    vi.useFakeTimers();
+    const errors = vi.spyOn(console, "error");
+    let reads = 0;
+    const session = (id: string, state: string) => ({
+      ...onTracks,
+      agent: "claude-homelab",
+      session: id,
+      state,
+      card: null,
+      parent: null,
+      updatedAt: new Date().toISOString(),
+    });
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => {
+        reads += 1;
+        const flip = reads % 2 === 0;
+        return answering(
+          session("s1", flip ? "working" : "waiting"),
+          session("s2", flip ? "waiting" : "working"),
+        )(path);
+      },
+    });
+    for (let i = 0; i < 2 * TICKER_SIZE; i += 1) await act(async () => vi.advanceTimersByTimeAsync(4_000));
+
+    expect(document.querySelectorAll(".kpg-crew-row")).toHaveLength(2);
+    const log = screen.getByRole("log", { name: "Agent events" });
+    const times = [...log.querySelectorAll("time")].map((t) => t.getAttribute("dateTime") ?? "");
+    expect(times).toHaveLength(TICKER_SIZE);
+    expect(times).toEqual([...times].sort().reverse());
+    // React's own word for what drew the live ticker out of order.
+    expect(errors.mock.calls.filter(([message]) => String(message).includes("same key"))).toEqual([]);
+    errors.mockRestore();
   });
 
   it("drops the outline on a goal when the agent pointed at leaves", async () => {
