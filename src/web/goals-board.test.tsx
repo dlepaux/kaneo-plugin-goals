@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, GoalNode } from "../tree/goal-tree.js";
 import type { GoalsData } from "../tree/load-goals.js";
 import { GoalsBoard } from "./goals-board.js";
+import { TICKER_SIZE } from "./now/crew.js";
+import stylesheet from "../web.css?raw";
 import { apiOf, type HostSettings, installHost, withQueries } from "./test-host.js";
 
 const card = (id: string, title: string, status: string, isCompleted = false, projectId = "p"): CardSummary => ({
@@ -409,6 +411,69 @@ describe("the agents strip", () => {
     expect(strip()?.textContent).not.toContain("Not followed right now");
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(strip()?.textContent).toContain("Not followed right now");
+  });
+
+  // Sessions that name no role all report their workspace's name.
+  it("keeps sessions that share a name apart, and the ticker to its size, newest first", async () => {
+    vi.useFakeTimers();
+    const errors = vi.spyOn(console, "error");
+    let reads = 0;
+    const session = (id: string, state: string) => ({
+      ...onTracks,
+      agent: "claude-homelab",
+      session: id,
+      state,
+      card: null,
+      parent: null,
+      updatedAt: new Date().toISOString(),
+    });
+    await page(data([shipping]), {
+      settings: on(),
+      kaneo: async (path) => {
+        reads += 1;
+        const flip = reads % 2 === 0;
+        return answering(
+          session("s1", flip ? "working" : "waiting"),
+          session("s2", flip ? "waiting" : "working"),
+        )(path);
+      },
+    });
+    for (let i = 0; i < 2 * TICKER_SIZE; i += 1) await act(async () => vi.advanceTimersByTimeAsync(4_000));
+
+    expect(document.querySelectorAll(".kpg-crew-row")).toHaveLength(2);
+    const log = screen.getByRole("log", { name: "Agent events" });
+    const times = [...log.querySelectorAll("time")].map((t) => t.getAttribute("dateTime") ?? "");
+    expect(times).toHaveLength(TICKER_SIZE);
+    expect(times).toEqual([...times].sort().reverse());
+    // React's own word for what drew the live ticker out of order.
+    expect(errors.mock.calls.filter(([message]) => String(message).includes("same key"))).toEqual([]);
+    errors.mockRestore();
+  });
+
+  // A screen-reader-only text is taken out of the flow at the end of a line
+  // that may run far past its box: anchored anywhere above that box, it
+  // widens the page, which then scrolls sideways.
+  it("keeps the words only a screen reader hears inside the line they end", async () => {
+    const style = document.createElement("style");
+    style.textContent = stylesheet;
+    document.head.appendChild(style);
+    try {
+      await page(data([shipping]), { settings: on(), kaneo: answering(onTracks) });
+      const hidden = [...document.querySelectorAll<HTMLElement>(".kpg-sr")];
+      expect(hidden.length).toBeGreaterThan(0);
+      for (const el of hidden) {
+        expect(getComputedStyle(el).position).toBe("absolute");
+        // happy-dom answers "" for a position no rule sets: static.
+        const placed = (box: HTMLElement) => !["", "static"].includes(getComputedStyle(box).position);
+        let anchor = el.parentElement;
+        while (anchor && !placed(anchor)) anchor = anchor.parentElement;
+        // Its containing block clips it, and is the line itself.
+        expect(anchor).toBe(el.parentElement);
+        expect(getComputedStyle(anchor as HTMLElement).overflow).toBe("hidden");
+      }
+    } finally {
+      style.remove();
+    }
   });
 
   it("drops the outline on a goal when the agent pointed at leaves", async () => {

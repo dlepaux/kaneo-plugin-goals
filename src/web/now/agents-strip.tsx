@@ -41,10 +41,10 @@ type Props = {
   crew: Crew;
   groups: readonly Group[];
   whereOf: (taskId: string) => Where | undefined;
-  // The reader points at an agent's row, or stops: the page outlines the
-  // goal of the card it holds.
-  onPoint: (agent: string) => void;
-  onUnpoint: (agent: string) => void;
+  // The reader points at an agent's row, or stops, by the agent's id: the
+  // page outlines the goal of the card it holds.
+  onPoint: (agentId: string) => void;
+  onUnpoint: (agentId: string) => void;
 };
 
 export function AgentsStrip({ crew, groups, whereOf, onPoint, onUnpoint }: Props) {
@@ -85,7 +85,7 @@ export function AgentsStrip({ crew, groups, whereOf, onPoint, onUnpoint }: Props
               </h3>
               <ul className="kpg-crew-rows">
                 {group.agents.map((agent) => (
-                  <li key={agent.name}>
+                  <li key={agent.id}>
                     <AgentRow
                       agent={agent}
                       now={now}
@@ -124,8 +124,8 @@ type RowProps = {
   agent: Agent;
   now: number;
   where: Where | undefined;
-  onPoint: (agent: string) => void;
-  onUnpoint: (agent: string) => void;
+  onPoint: (agentId: string) => void;
+  onUnpoint: (agentId: string) => void;
 };
 
 function AgentRow({ agent, now, where, onPoint, onUnpoint }: RowProps) {
@@ -133,7 +133,7 @@ function AgentRow({ agent, now, where, onPoint, onUnpoint }: RowProps) {
   const openTask = useOpenTask();
   // A row that goes while pointed at (the agent left, or the strip was turned
   // off) has no leave or blur to follow: it lets go as it goes.
-  const letGo = useEffectEvent(() => onUnpoint(agent.name));
+  const letGo = useEffectEvent(() => onUnpoint(agent.id));
   useEffect(() => () => letGo(), []);
   const age = ageOf(agent, now);
   const silent = age > SILENT_MS;
@@ -179,10 +179,10 @@ function AgentRow({ agent, now, where, onPoint, onUnpoint }: RowProps) {
     </>
   );
   const light = {
-    onMouseEnter: () => onPoint(agent.name),
-    onMouseLeave: () => onUnpoint(agent.name),
-    onFocus: () => onPoint(agent.name),
-    onBlur: () => onUnpoint(agent.name),
+    onMouseEnter: () => onPoint(agent.id),
+    onMouseLeave: () => onUnpoint(agent.id),
+    onFocus: () => onPoint(agent.id),
+    onBlur: () => onUnpoint(agent.id),
   };
   // A row with a card opens it, as a token on the tracks does.
   return agent.card ? (
@@ -222,7 +222,7 @@ export function HeldMarks({ agents }: { agents: readonly Agent[] | undefined }) 
   return (
     <span className="kpg-held" role="img" aria-label={t("agents.heldBy", { agents: names })} title={names}>
       {agents.map((a) => (
-        <span key={a.name} className="kpg-agent-mark" data-state={a.state}>
+        <span key={a.id} className="kpg-agent-mark" data-state={a.state}>
           {markOf(a.name)}
         </span>
       ))}

@@ -34,13 +34,22 @@ const agentSchema = z.object({
   card: z.nullable(heldSchema),
   parent: z.optional(z.nullable(heldSchema)),
   spawnedBy: z.optional(z.nullable(z.string())),
+  // The reporting session: several sessions can report under one name.
+  session: z.optional(z.nullable(z.string())),
   // Kaneo's clock at the agent's last report.
   updatedAt: z.iso.datetime({ offset: true }),
 });
 const answerSchema = z.object({ agents: z.array(z.unknown()) });
 
 export type Agent = {
+  // Who the agent is: its name, or its name and session when it reports one,
+  // as the Agents plugin tells them apart. A name alone is not enough:
+  // sessions that name no role all report their workspace's name, and a role
+  // name is reused by each session that takes it. Anything that tells one
+  // agent from another (a React key, the ticker's diff) goes by this.
+  id: string;
   name: string;
+  session: string | null;
   state: AgentState;
   card: HeldCard | null;
   parent: HeldCard | null;
@@ -61,15 +70,20 @@ export function parsePresence(raw: unknown): Agent[] | null {
       const agent = agentSchema.safeParse(raw);
       return agent.success && known.has(agent.data.state) ? [agent.data] : [];
     })
-    .map((a) => ({
-      name: a.agent,
-      state: a.state as AgentState,
-      card: a.card,
-      parent: a.parent ?? null,
-      spawnedBy: a.spawnedBy ?? null,
-      updatedAt: a.updatedAt,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((a) => {
+      const session = a.session ?? null;
+      return {
+        id: session === null ? a.agent : `${a.agent}:${session}`,
+        name: a.agent,
+        session,
+        state: a.state as AgentState,
+        card: a.card,
+        parent: a.parent ?? null,
+        spawnedBy: a.spawnedBy ?? null,
+        updatedAt: a.updatedAt,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.session ?? "").localeCompare(b.session ?? ""));
 }
 
 // absent: no Agents plugin answered, so nothing shows. live: the last read
@@ -119,10 +133,10 @@ function sameAgents(a: readonly Agent[], b: readonly Agent[]): boolean {
 // One blip per agent that changed, newest first: arrived, left, took or let go
 // of a card, or changed state. A beat alone is no news.
 export function changes(before: readonly Agent[], after: readonly Agent[], at: number): Blip[] {
-  const was = new Map(before.map((a) => [a.name, a]));
-  const is = new Set(after.map((a) => a.name));
+  const was = new Map(before.map((a) => [a.id, a]));
+  const is = new Set(after.map((a) => a.id));
   const blip = (kind: BlipKind, a: Agent): Blip => ({
-    key: `${at}:${a.name}`,
+    key: `${at}:${a.id}`,
     at,
     kind,
     agent: a.name,
@@ -131,12 +145,12 @@ export function changes(before: readonly Agent[], after: readonly Agent[], at: n
   });
   const out: Blip[] = [];
   for (const a of after) {
-    const old = was.get(a.name);
+    const old = was.get(a.id);
     if (!old) out.push(blip("joined", a));
     else if (old.card?.taskId !== a.card?.taskId) out.push(blip(a.card ? "took" : "dropped", a));
     else if (old.state !== a.state) out.push(blip("state", a));
   }
-  for (const a of before) if (!is.has(a.name)) out.push(blip("left", a));
+  for (const a of before) if (!is.has(a.id)) out.push(blip("left", a));
   return out;
 }
 

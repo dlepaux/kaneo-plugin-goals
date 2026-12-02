@@ -79,12 +79,12 @@ export function NowDashboard({ goals, sprintsOf, focus, lookup, activity, onSele
   const crew = activity.crew.status === "absent" ? null : activity.crew;
   const held = holders(crew?.agents ?? []);
   const where = whereIn(listed);
-  // The agent whose row the reader points at, by name: its goal is outlined
+  // The agent whose row the reader points at, by id: its goal is outlined
   // among the tracks for as long as the agent is listed and holds a card
   // under it, so an agent leaving takes the outline with it.
   const [pointed, setPointed] = useState<string | null>(null);
-  const unpoint = useCallback((agent: string) => setPointed((p) => (p === agent ? null : p)), []);
-  const pointedAt = pointed === null ? undefined : crew?.agents.find((a) => a.name === pointed);
+  const unpoint = useCallback((id: string) => setPointed((p) => (p === id ? null : p)), []);
+  const pointedAt = pointed === null ? undefined : crew?.agents.find((a) => a.id === pointed);
   const lit = pointedAt?.card ? (where.get(pointedAt.card.taskId)?.goalId ?? null) : null;
 
   // What the page showed first stays still; what arrives after it animates.

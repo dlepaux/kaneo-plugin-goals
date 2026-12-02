@@ -1146,7 +1146,11 @@ button.kpg-crew-row:hover {
   }
 }
 
+/* Positioned so the state words a screen reader hears at the end of the line
+   (.kpg-sr) are clipped with it. Unanchored, they sat at the end of the full
+   card title, past the strip, and Kaneo's page scrolled sideways (KAN-29). */
 .kpg-crew-what {
+  position: relative;
   min-width: 0;
   overflow: hidden;
   color: var(--muted-foreground);
@@ -1283,6 +1287,8 @@ button.kpg-crew-row:hover {
   min-width: 0;
 }
 
+/* Out of the flow where the text would end: put it inside a positioned box
+   that clips, or a long line carries it past the page's edge. */
 .kpg-sr {
   position: absolute;
   width: 1px;
