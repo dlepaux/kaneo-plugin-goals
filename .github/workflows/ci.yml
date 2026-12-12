@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
 
       # No dependency runs an install script: the build needs none.
@@ -91,7 +91,7 @@ jobs:
     needs: [test, check]
     # A push to main, or a dispatch on main: the dispatch is how npm gets a release it missed (npm job).
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Two pushes in quick succession release one after the other, never at once.
     concurrency:
@@ -114,7 +114,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
 
       # `npm pack` in the release runs the prepack build, which needs the dev dependencies.
@@ -122,9 +122,9 @@ jobs:
 
       - name: Run semantic-release
         id: semrel
-        uses: cycjimmy/semantic-release-action@b12c8f6015dc215fe37bc154d4ad456dd3833c90 # v6.0.0
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
         with:
-          semantic_version: 24
+          semantic_version: 26
           extra_plugins: |
             @semantic-release/changelog@6
             @semantic-release/git@10
@@ -166,7 +166,7 @@ jobs:
   # (contributing.md), or when npm failed after the tag landed.
   npm:
     needs: release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: npm
     # Two pushes in quick succession would otherwise both try to publish the same version.
@@ -221,7 +221,7 @@ jobs:
       - if: steps.pending.outputs.publish == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
 
       # Trusted publishing needs npm 11.5.1 or later; an older one would fail on a missing token instead.
@@ -244,7 +244,7 @@ jobs:
   docker:
     needs: release
     if: ${{ needs.release.outputs.released == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
